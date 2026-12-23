@@ -1,0 +1,35 @@
+{
+  "name": "krikbuzz-live",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "test:watch": "vitest",
+    "dev": "wrangler dev"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Akshitha-11-11/krikbuzz-live.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/Akshitha-11-11/krikbuzz-live/issues"
+  },
+  "homepage": "https://github.com/Akshitha-11-11/krikbuzz-live#readme",
+  "private": true,
+  "dependencies": {
+    "hono": "^5.0.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.176.2"
+  }
+}
