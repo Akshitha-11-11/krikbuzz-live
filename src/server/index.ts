@@ -1,19 +1,13 @@
 
 import { Hono } from "hono";
-import { DurableObject } from "cloudflare:workers";
 
 import auth from "./routes/auth";
+import matches from "./routes/matches";
+import realtime from "./routes/realtime";
+import { DEMO_MATCH_ID } from "./services/cricket/constants";
 
 export { UserObject } from "./objects/UserObject";
-
-export class MatchObject extends DurableObject<Env> {
-  async fetch(request: Request): Promise<Response> {
-    return Response.json({
-      service: "match",
-      status: "ready"
-    });
-  }
-}
+export { MatchObject } from "./objects/MatchObject";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -22,10 +16,12 @@ app.get("/api/health", (c) => {
 });
 
 app.route("/api/auth", auth);
+app.route("/api/matches", matches);
+app.route("/ws", realtime);
 
 app.notFound((c) => {
   return c.json(
-    { error: "Route not found" },
+    { error: "Not found" },
     404
   );
 });
@@ -33,7 +29,7 @@ app.notFound((c) => {
 app.onError((error, c) => {
   console.error({
     event: "request_error",
-    type: error.name
+    type: error.name,
   });
 
   return c.json(
@@ -42,4 +38,55 @@ app.onError((error, c) => {
   );
 });
 
-export default app;
+
+export default {
+  fetch: app.fetch,
+
+  async scheduled(
+    controller: ScheduledController,
+    env: Env,
+    ctx: ExecutionContext
+  ): Promise<void> {
+    try {
+      const id =
+        env.MATCH.idFromName(DEMO_MATCH_ID);
+
+      const stub = env.MATCH.get(id);
+
+      const response = await stub.fetch(
+        "https://match.internal/ensure-alarm",
+        {
+          method: "POST",
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          `Watchdog failed: ${response.status}`
+        );
+      }
+
+      const result = await response.json();
+
+      console.log(
+        JSON.stringify({
+          event: "watchdog_check",
+          scheduledTime: controller.scheduledTime,
+          result,
+        })
+      );
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "watchdog_error",
+          error:
+            error instanceof Error
+              ? error.name
+              : "UnknownError",
+        })
+      );
+
+      throw error;
+    }
+  },
+} satisfies ExportedHandler<Env>;

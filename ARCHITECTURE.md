@@ -1,116 +1,171 @@
-
 # Krikbuzz Live — System Architecture
+
+**Development milestone:** Day 2 — December 24, 2026
 
 ## 1. Architecture Overview
 
-Krikbuzz Live follows a modular, event-driven,
-serverless architecture.
+Krikbuzz Live follows a modular, event-driven, serverless architecture.
 
-The system uses Cloudflare Workers for API routing
-and Durable Objects for stateful operations.
+The system uses Cloudflare Workers for API routing and SQLite-backed Durable Objects for authoritative state management, persistent storage, automatic cricket simulation and real-time communication.
 
-The architecture is designed to support real-time
-cricket updates, persistent match state, fan engagement
-and AI-powered features without maintaining a
-traditional application server.
+The architecture prioritizes:
 
-## 2. Current Architecture — Day 1
+- Consistent cricket match state.
+- Ordered and reliable event delivery.
+- Persistent historical replay.
+- Secure authentication and authorization.
+- Independent server-side execution.
+- Low infrastructure maintenance.
+- Cost-efficient deployment.
+- A clear path toward horizontal scalability.
+
+The current deployment supports one continuously cycling demo match. The proposed large-scale architecture extends this design to multiple matches and distributed connection gateways.
+
+## 2. Current Architecture — Day 2
+
+The following diagram represents the implemented backend.
 
 ```mermaid
 flowchart TD
-    Client[Client / API Consumer]
+    Client[API Consumers and WebSocket Clients]
     Worker[Cloudflare Worker - Hono]
     Validation[Zod Validation]
-    Auth[Authentication Middleware]
-    RateLimit[Rate Limiting Middleware]
+    Auth[JWT and Role Middleware]
     Users[User Durable Object]
-    DB[(SQLite)]
-    JWT[JWT Generation and Verification]
-    Match[Match Durable Object - Placeholder]
+    UserDB[(User SQLite)]
+    Match[Match Durable Object]
+    Engine[Cricket Simulation Engine]
+    Scoring[Cricket Scoring Engine]
+    MatchDB[(Match SQLite)]
+    Alarm[Durable Object Alarm]
+    Cron[Cron Watchdog]
+    Replay[Replay and Quota Management]
+    WS[Hibernatable WebSockets]
 
-    Client -->|HTTPS| Worker
+    Client -->|HTTPS REST| Worker
+    Client <-->|WebSocket| Worker
     Worker --> Validation
     Worker --> Auth
-    Worker --> RateLimit
-    RateLimit --> Users
     Worker --> Users
-    Users --> DB
-    Worker --> JWT
-    Worker -.-> Match
+    Users --> UserDB
+    Worker --> Match
+    Cron --> Match
+    Alarm --> Match
+    Match --> Engine
+    Engine --> Scoring
+    Scoring --> Match
+    Match --> MatchDB
+    Match --> Replay
+    Replay --> MatchDB
+    Match --> WS
+    WS --> Client
+    Match -->|Schedule next delivery| Alarm
 ```
 
-Implemented components:
+### Implemented Components
 
-- HTTP API routing
-- User registration and login
-- Password hashing and verification
-- JWT generation and verification
-- Role-based authorization middleware
-- Persistent authentication rate limiting
-- SQLite user storage
-- Secure administrator provisioning
+| Component | Responsibility |
+|---|---|
+| Cloudflare Worker | Public API entry point and request routing |
+| Authentication middleware | JWT verification and role enforcement |
+| User Durable Object | User registration, login and authentication rate limits |
+| Match Durable Object | Authoritative match coordination |
+| Simulation engine | Generate valid probabilistic cricket deliveries |
+| Scoring engine | Apply cricket rules and calculate match state |
+| SQLite repositories | Persist users, deliveries, checkpoints and archives |
+| Durable Object alarms | Schedule automatic deliveries |
+| Cron watchdog | Recover missing simulation alarms |
+| WebSocket layer | Live delivery broadcasting and ordered replay |
+| Replay budget | Limit excessive historical read consumption |
+| Commentary repository | Store and retrieve batched commentary |
 
-The Match Durable Object currently exists as a
-placeholder for subsequent implementation.
+The commentary repository is implemented, but production AI commentary generation is not yet active.
 
-## 3. Target Architecture
+## 3. Target Application Architecture
 
-The following diagram represents the planned final
-architecture, not the current implementation.
+The following diagram represents the planned final application, including features scheduled for Days 3 and 4.
 
 ```mermaid
 flowchart TD
     Fan[Fan Browser]
     Admin[Admin Browser]
     UI[React Frontend]
-    API[Cloudflare Worker - Hono]
+    Cache[IndexedDB and Service Worker]
+    API[Cloudflare Worker]
     Users[User Durable Object]
     Match[Match Durable Object]
     UserDB[(User SQLite)]
     MatchDB[(Match SQLite)]
-    Engine[Cricket Simulation Engine]
-    Alarm[Durable Object Alarm]
-    WS[WebSocket Connections]
+    Engine[Cricket Engine]
+    Prediction[Prediction Settlement]
+    Chat[Chat Processing]
+    Leaderboard[Leaderboard]
     AI[Workers AI]
-    Cache[IndexedDB and Service Worker]
+    WS[Real-Time WebSockets]
 
     Fan --> UI
     Admin --> UI
-    UI -->|HTTPS REST| API
-    UI <-->|WebSocket| WS
+    UI <-->|REST and WebSocket| API
     UI <--> Cache
     API --> Users
-    API --> Match
     Users --> UserDB
+    API --> Match
     Match --> MatchDB
-    Alarm --> Engine
-    Engine --> Match
+    Match --> Engine
     Match --> WS
-    Match --> AI
-    API --> AI
+    Match -.-> Prediction
+    Match -.-> Chat
+    Prediction -.-> Leaderboard
+    Match -.-> AI
+    Chat -.-> AI
+    WS --> UI
 ```
+
+Dashed connections represent planned functionality.
+
+The frontend will provide live scores, commentary, predictions, chat, leaderboards and accessible match information.
+
+AI inference must remain outside the critical delivery-processing path.
 
 ## 4. Technology Decisions
 
-| Layer | Technology | Reason |
-| --- | --- | --- |
-| Frontend | React and TypeScript | Component-based typed UI |
-| Styling | Tailwind CSS | Responsive development |
-| State | Zustand | Lightweight client state |
-| Backend | Hono | Lightweight HTTP routing |
-| Runtime | Cloudflare Workers | Serverless edge execution |
-| Stateful services | Durable Objects | Coordinated persistent state |
-| Database | SQLite | Integrated persistent storage |
-| Real-time | Native WebSockets | Bidirectional communication |
-| Scheduling | Durable Object alarms | Server-side simulation |
-| Validation | Zod | Runtime input validation |
-| Authentication | JWT and Web Crypto | Stateless token verification |
-| AI | Workers AI | Integrated inference |
-| Testing | Vitest and Playwright | Unit and browser testing |
-| Deployment | Wrangler | Cloudflare deployment tooling |
+| Layer | Technology | Reason | Status |
+|---|---|---|---|
+| Frontend | React and TypeScript | Typed component-based UI | Planned |
+| Build tooling | Vite | Lightweight development workflow | Planned |
+| Styling | Tailwind CSS | Responsive interface development | Planned |
+| Client state | Zustand | Lightweight state management | Planned |
+| Backend | Hono | Lightweight HTTP routing | Implemented |
+| Runtime | Cloudflare Workers | Managed serverless execution | Implemented |
+| Stateful services | Durable Objects | Coordinated persistent state | Implemented |
+| Database | SQLite | Integrated durable persistence | Implemented |
+| Real-time | Native WebSockets | Direct bidirectional communication | Implemented |
+| Scheduling | Durable Object alarms | Automatic server-side simulation | Implemented |
+| Recovery | Cron triggers | Missing-alarm recovery | Implemented |
+| Validation | Zod | Runtime input validation | Implemented |
+| Authentication | JWT and Web Crypto | Signed token verification | Implemented |
+| AI | Workers AI | Integrated inference | Evaluated |
+| Automated testing | Vitest | Business logic and storage verification | Implemented |
+| Integration testing | Node.js and ws | HTTP and WebSocket verification | Implemented |
+| Browser testing | Playwright | End-to-end verification | Planned |
+| Deployment | Wrangler | Cloudflare deployment tooling | Implemented |
 
-Frontend, match simulation, WebSocket and production
-AI components are planned as of Day 1.
+### Why Durable Objects?
+
+Cricket matches require coordinated state updates and a consistent event sequence.
+
+A single authoritative Match Durable Object simplifies:
+
+- Delivery ordering.
+- Score consistency.
+- Match lifecycle management.
+- Concurrent simulation requests.
+- Persistent state recovery.
+- WebSocket broadcasting.
+
+This avoids introducing a separate database server, Redis instance or message broker into the initial deployment.
+
+The trade-off is that a single object becomes a potential throughput bottleneck. The proposed scaling architecture addresses this through distributed fan-out.
 
 ## 5. Backend Module Structure
 
@@ -118,10 +173,28 @@ AI components are planned as of Day 1.
 src/server/
 ├── index.ts
 ├── db/
+│   ├── users.schema.ts
+│   ├── rate-limit.schema.ts
+│   ├── match.schema.ts
+│   ├── match.repository.ts
+│   ├── match.mapper.ts
+│   ├── checkpoint.config.ts
+│   ├── commentary.repository.ts
+│   ├── commentary.mapper.ts
+│   ├── commentary.config.ts
+│   ├── replay-budget.repository.ts
+│   └── replay-budget.schema.ts
 ├── middleware/
 ├── objects/
+│   ├── UserObject.ts
+│   └── MatchObject.ts
 ├── routes/
+│   ├── auth.ts
+│   ├── matches.ts
+│   └── realtime.ts
 ├── services/
+│   ├── cricket/
+│   └── simulation/
 ├── types/
 ├── utils/
 └── validation/
@@ -130,18 +203,23 @@ tests/
 scripts/
 ```
 
-### Responsibilities
+The tree highlights major modules rather than listing every source file.
 
-- routes: HTTP endpoint definitions.
-- middleware: Authentication, authorization and rate limits.
-- objects: Stateful Durable Object services.
-- db: Database schemas and persistence logic.
-- services: Reusable business logic.
-- validation: Runtime input schemas.
-- utils: Cryptographic and utility functions.
-- types: Shared TypeScript contracts.
-- tests: Automated and integration verification.
-- scripts: Administrative development utilities.
+### Separation of Responsibilities
+
+- Routes define public HTTP and WebSocket entry points.
+- Middleware handles authentication, authorization and request throttling.
+- Durable Objects coordinate stateful operations.
+- Repositories encapsulate SQLite persistence.
+- Mappers convert database records into typed application objects.
+- Cricket services implement scoring and match rules.
+- Simulation services generate probabilistic delivery outcomes.
+- Validation schemas enforce runtime input constraints.
+- Utility modules provide cryptographic and general-purpose functions.
+- Tests verify business logic, persistence and integration behavior.
+- Scripts support administration and development audits.
+
+The cricket and simulation services are separated from the Cloudflare runtime to improve testability and maintainability.
 
 ## 6. Authentication Flow
 
@@ -165,35 +243,45 @@ sequenceDiagram
     W-->>C: Token and user
 ```
 
-Passwords are never returned in API responses.
+Passwords are stored as salted PBKDF2-SHA256 hashes.
 
-Protected routes verify the JWT signature, expiration
-and role before allowing access.
+JWTs contain the user identifier, role, issue time and expiration time.
+
+Token lifetime is 24 hours.
+
+Protected routes verify the token signature, expiration and role before granting access.
+
+Password hashes and salts are never returned in public authentication responses.
 
 ## 7. Authorization Model
 
-| Operation | Fan | Admin | Status |
-| --- | --- | --- | --- |
-| Login | Yes | Yes | Implemented |
-| View matches | Yes | Yes | Planned |
-| View leaderboard | Yes | Yes | Planned |
-| Submit prediction | Yes | No | Planned |
-| Send chat message | Yes | Yes | Planned |
-| Ask cricket questions | Yes | Yes | Planned |
-| Control simulation | No | Yes | Planned |
+| Operation | Anonymous | Fan | Admin | Status |
+|---|---|---|---|---|
+| Register as fan | Yes | Yes | Yes | Implemented |
+| Login | Yes | Yes | Yes | Implemented |
+| View match scores | Yes | Yes | Yes | Implemented |
+| Retrieve historical deliveries | Yes | Yes | Yes | Implemented |
+| Receive live WebSocket updates | Yes | Yes | Yes | Implemented |
+| View leaderboard | Yes | Yes | Yes | Planned |
+| Submit prediction | No | Yes | No | Planned |
+| Send chat message | No | Yes | Yes | Planned |
+| Ask cricket questions | No | Yes | Yes | Planned |
+| Control simulation | No | No | Yes | Implemented |
 
-Public access to match scores and leaderboards is
-planned without requiring authentication.
+Administrator provisioning requires a separate setup secret.
 
-Role enforcement middleware is implemented and tested.
-Match-specific authorization remains to be integrated.
+The production provisioning secret was removed after the administrator account was created.
 
-## 8. Current Database Model
+Manual simulation authorization was verified using real production fan and administrator accounts.
+
+## 8. User Database Model
+
+User information and authentication rate-limit counters reside in the User Durable Object.
 
 ### Users
 
 | Field | Type | Description |
-| --- | --- | --- |
+|---|---|---|
 | id | TEXT | Unique user identifier |
 | name | TEXT | Display name |
 | email | TEXT | Unique normalized email |
@@ -205,7 +293,7 @@ Match-specific authorization remains to be integrated.
 
 Constraints:
 
-- Unique user ID.
+- Unique user identifier.
 - Unique normalized email.
 - Role restricted to fan or admin.
 - Positive password iteration count.
@@ -214,304 +302,1218 @@ Constraints:
 ### Authentication Rate Limits
 
 | Field | Type | Description |
-| --- | --- | --- |
+|---|---|---|
 | key | TEXT | Operation and hashed client identifier |
 | window_start | INTEGER | Fixed-window start time |
-| request_count | INTEGER | Number of accepted attempts |
+| request_count | INTEGER | Accepted request count |
 
-Expired rate-limit records are periodically cleaned
-during incoming traffic.
+Expired counters are periodically cleaned during incoming traffic.
 
-## 9. Planned Match Data Model
+### Authentication Limits
 
-The following entities are proposed and may change
-during implementation.
+| Operation | Limit |
+|---|---|
+| Login per IP | 10/minute |
+| Login per account | 20/minute |
+| Signup per IP | 5/minute |
+| Admin provisioning per IP | 3/minute |
+
+Rate-limit violations return HTTP 429 with retry information.
+
+Authentication throttling is persistent across Worker invocations.
+
+## 9. Implemented Match Database Model
+
+The Match Durable Object maintains a separate SQLite database.
 
 ```mermaid
 erDiagram
-    MATCHES ||--o{ INNINGS : contains
-    INNINGS ||--o{ BALL_EVENTS : records
-    MATCHES ||--o{ PREDICTIONS : receives
-    USERS ||--o{ PREDICTIONS : submits
-    MATCHES ||--o{ CHAT_MESSAGES : contains
-    USERS ||--o{ CHAT_MESSAGES : sends
-    MATCHES ||--o{ LEADERBOARD : maintains
-    USERS ||--o{ LEADERBOARD : earns
+    MATCH_STATE ||--o{ BALL_EVENTS : records
+    MATCH_STATE ||--o{ MATCH_CYCLES : archives
+    MATCH_CYCLES ||--o{ BALL_EVENTS : groups
+    COMMENTARY_BATCHES o|--|{ BALL_EVENTS : describes
+
+    MATCH_STATE {
+        TEXT id PK
+        INTEGER cycle
+        INTEGER sequence
+        TEXT status
+        TEXT state_json
+        INTEGER updated_at
+    }
+
+    BALL_EVENTS {
+        INTEGER seq PK
+        INTEGER cycle
+        INTEGER innings
+        INTEGER over_number
+        INTEGER ball_number
+        INTEGER total_runs
+        INTEGER is_legal
+        INTEGER is_wicket
+        TEXT event_json
+        TEXT commentary
+        TEXT commentary_status
+        INTEGER timestamp
+    }
+
+    MATCH_CYCLES {
+        INTEGER cycle PK
+        INTEGER first_seq
+        INTEGER last_seq
+        TEXT result_json
+        TEXT final_state_json
+        INTEGER started_at
+        INTEGER completed_at
+    }
+
+    COMMENTARY_BATCHES {
+        INTEGER first_seq PK
+        INTEGER last_seq
+        TEXT entries_json
+        INTEGER created_at
+    }
+
+    REPLAY_BUDGET {
+        TEXT id PK
+        INTEGER day_start
+        INTEGER reserved_rows
+    }
 ```
 
-### Proposed entities
+The diagram represents logical relationships, not a complete set of enforced SQLite foreign keys.
 
-| Entity | Purpose |
-| --- | --- |
-| Matches | Match metadata and current state |
-| Innings | Batting and bowling state |
-| Ball events | Ordered delivery history |
-| Predictions | Fan over predictions |
-| Leaderboard | Accumulated prediction points |
-| Chat messages | Moderated conversation |
-| AI commentary | Generated delivery commentary |
+In particular, active-cycle deliveries exist before their completed match-cycle archive is created.
 
-The diagram describes logical relationships.
+### Table Responsibilities
 
-User and match records reside in separate Durable
-Objects, so cross-object relationships are enforced
-by application logic rather than SQLite foreign keys.
+| Table | Responsibility |
+|---|---|
+| match_state | Latest persisted match checkpoint |
+| ball_events | Ordered and persistent delivery history |
+| match_cycles | Completed match results and final states |
+| commentary_batches | Batched commentary entries |
+| replay_budget | Global daily historical replay reservations |
 
-## 10. Planned Cricket Simulation
+### Match State
 
-The demo match will use a server-side simulation engine
-scheduled through Durable Object alarms.
+The `state_json` field contains the typed match state, including:
 
-Target delivery interval: approximately 2.8 seconds.
-
-The simulation will maintain:
-
+- Match configuration.
+- Teams and players.
 - Current innings.
-- Batting and bowling teams.
-- Legal delivery count.
-- Runs and extras.
-- Wickets.
-- Over progression.
+- Batter and bowler statistics.
+- Runs, wickets and extras.
+- Legal delivery counts.
+- Active batters and bowler.
+- Target and free-hit state.
 - Match result.
-- Monotonically increasing event sequence.
+- Lifecycle timestamps.
 
-Match state and delivery events will be persisted
-before broadcasting updates.
+Innings and player statistics are currently embedded in the match-state JSON rather than stored in separate relational tables.
 
-The demo is intended to restart automatically after
-completion while preserving ordered event identifiers.
+This reduces the number of database writes required for each delivery.
 
-Continuous operation and recovery behavior require
-production verification.
+### Ball Event Storage
 
-## 11. Planned Real-Time Communication
+Every delivery receives a globally increasing sequence number.
 
-Each match will have an authoritative Durable Object.
+The sequence is the primary key of the ball event table.
 
-Clients connect using:
+The match cycle identifies the individual simulated match.
 
-    /ws?matchId=<id>&since=<seq>
+Illegal deliveries may share an over and ball position with subsequent deliveries. Therefore, over and ball position are not unique event identifiers.
 
-Each delivery event includes a sequence number.
+### Commentary Storage
 
-The client stores the latest processed sequence and
-uses it during reconnection.
+Commentary entries are grouped into sequence-aligned batches of up to eight deliveries.
 
-Missed events can also be retrieved through:
+Each entry contains:
 
-    GET /api/matches/:id/balls?since=<seq>
+- Delivery sequence.
+- Commentary text.
+- Generation status.
 
-The implementation will prevent duplicate rendering
-and preserve event order during replay.
+Supported generation statuses are `ready` and `fallback`.
 
-WebSocket hibernation will be evaluated to reduce
-idle execution costs.
+Ball events without generated commentary remain `pending`.
 
-## 12. Planned Prediction Engine
+The repository supports partial batch extension and rejects inconsistent replacements.
 
-Fans predict the total runs scored in an upcoming over.
+Production AI generation remains pending.
 
-Prediction buckets:
+### Planned Fan Engagement Entities
 
-- 0-5 runs
-- 6-10 runs
-- 11+ runs
+The following logical entities will be introduced during subsequent implementation:
 
-Rules:
+```mermaid
+erDiagram
+    USERS ||--o{ PREDICTIONS : submits
+    MATCH_CYCLES ||--o{ PREDICTIONS : receives
+    USERS ||--o{ CHAT_MESSAGES : sends
+    USERS ||--o{ LEADERBOARD_ENTRIES : earns
+    MATCH_CYCLES ||--o{ LEADERBOARD_ENTRIES : groups
+```
 
-- One prediction per fan per innings and over.
-- Predictions lock when the over begins.
-- Correct prediction earns 10 points.
-- Adjacent bucket earns 3 points.
-- Other predictions earn 0 points.
+User and match records reside in separate Durable Objects. Cross-object relationships must be enforced through application logic rather than cross-database foreign keys.
 
-Prediction settlement must be idempotent to prevent
-duplicate point awards.
+## 10. Cricket Simulation Engine
 
-The leaderboard will reflect settled prediction scores.
+### Match Configuration
 
-## 13. Planned AI Architecture
+| Setting | Value |
+|---|---|
+| Match ID | demo |
+| Format | T20 |
+| Teams | Hyderabad Hawks and Mumbai Titans |
+| Players per team | 11 |
+| Overs per innings | 20 |
+| Legal balls per over | 6 |
+| Maximum wickets | 10 |
+| Target delivery interval | 2,800 ms |
 
-Workers AI is the intended primary inference service.
+The teams and players are fictional.
 
-AI responsibilities:
+### Simulation Responsibilities
 
-- Generate factual ball commentary.
-- Detect abusive chat messages.
-- Answer questions grounded in stored match data.
-- Generate innings summaries and highlights.
+The simulation engine generates outcomes using weighted probabilities.
 
-AI processing must not block the delivery simulation.
+Supported outcomes include:
 
-Commentary generation may use asynchronous batching
-to reduce inference overhead and quota consumption.
+- Normal scoring deliveries.
+- Wickets.
+- Wides.
+- No-balls.
+- Byes.
+- Leg-byes.
 
-Generated content will be validated against match facts.
+Probabilities vary according to the match phase, available wickets, free-hit state and chase requirements.
 
-The question assistant must refuse unsupported claims
-rather than invent match information.
+The engine generates an outcome, while the scoring processor determines its effect on the match.
 
-A factual non-AI fallback may be used during inference
-failure and will be distinguished from AI commentary.
+This separation prevents random outcome generation from directly modifying persistent state.
 
-The final model selection and batching strategy remain
-subject to accuracy, latency and quota testing.
+### Scoring Responsibilities
 
-## 14. Scalability Strategy
+The scoring processor handles:
 
-### Initial implementation
+- Legal delivery counting.
+- Batter runs and balls faced.
+- Team extras.
+- Bowler runs conceded.
+- Wicket attribution.
+- Strike rotation.
+- Batter replacement.
+- Bowler rotation.
+- Bowling limits.
+- Free-hit progression.
+- Winning-run adjustments.
+- Innings completion.
+- Match result calculation.
 
-One authoritative Match Durable Object per match
-maintains consistent state and ordered events.
+A wide or no-ball does not increment the legal delivery count.
 
-This simplifies synchronization and avoids conflicting
-updates from multiple application instances.
+Free-hit restrictions prevent unsupported dismissal outcomes.
 
-### Proposed scaling to 100,000 concurrent users
+The current implementation models a controlled subset of cricket rules rather than every professional cricket regulation.
+
+### Delivery Processing Flow
 
 ```mermaid
 flowchart TD
-    Engine[Authoritative Match Object]
-    Relay[Ordered Event Distribution Layer]
-    S1[WebSocket Shard 1]
-    S2[WebSocket Shard 2]
-    S3[WebSocket Shard N]
-    C1[Client Group 1]
-    C2[Client Group 2]
-    C3[Client Group N]
+    A[Automatic alarm or authorized admin request]
+    B[Load or recover match state]
+    C{Previous match completed?}
+    D[Initialize next match cycle]
+    E[Generate delivery outcome]
+    F[Validate outcome]
+    G[Apply cricket scoring rules]
+    H[Calculate innings and match transitions]
+    I[Persist event and required checkpoint]
+    J[Broadcast stored delivery]
+    K[Ensure next automatic alarm]
 
-    Engine --> Relay
-    Relay --> S1
-    Relay --> S2
-    Relay --> S3
-    S1 --> C1
-    S2 --> C2
-    S3 --> C3
+    A --> B
+    B --> C
+    C -->|Yes| D
+    C -->|No| E
+    D --> E
+    E --> F
+    F --> G
+    G --> H
+    H --> I
+    I --> J
+    J --> K
 ```
 
-A larger deployment would separate authoritative
-match processing from WebSocket fan-out.
+Persistence occurs before broadcasting.
 
-Proposed improvements:
+This ensures that a delivery can be recovered from storage if a client disconnects before receiving it.
 
-- Partition WebSocket connections across relay objects.
-- Maintain one authoritative sequence per match.
-- Distribute ordered events to connection shards.
-- Recover missing events from persistent storage.
-- Partition user authentication storage.
-- Partition chat processing and moderation.
-- Aggregate prediction scores asynchronously.
-- Cache frequently requested public match information.
-- Monitor latency, throughput and backpressure.
+### Match Lifecycle
 
-The distribution layer is conceptual and is not
-implemented as of Day 1.
+```mermaid
+stateDiagram-v2
+    [*] --> FirstInnings
+    FirstInnings --> SecondInnings: Overs exhausted or all out
+    SecondInnings --> Completed: Target achieved or innings exhausted
+    Completed --> FirstInnings: Next match cycle
+```
 
-100,000 concurrent users is a design target,
-not a measured or guaranteed capacity.
+The second innings target equals the first innings total plus one.
 
-## 15. Feasibility Testing
+Completed matches produce one of the following results:
 
-A separate prototype was developed before the main
-application to evaluate Cloudflare Durable Objects.
+- Win by runs.
+- Win by wickets.
+- Tie.
 
-Observed prototype results:
+Tied matches do not trigger a Super Over in the current simulation.
 
-- Approximately 2.8-second delivery intervals.
-- 50 simultaneous WebSocket clients.
-- 500 expected delivery receptions observed.
-- No missing or out-of-order events in that test.
-- Maximum estimated delivery latency of 567 ms.
-- Successful reconnection and missed-event replay.
+When a match completes, its final state and result are archived.
 
-Latency measurements used client-side timing and
-are approximate.
+The next match starts with fresh scorecards and an incremented cycle number. The delivery sequence continues increasing across match cycles.
 
-These results apply to the feasibility prototype,
-not the final Krikbuzz Live implementation.
+## 11. Persistent State and Recovery
 
-The final application requires independent load
-and reconnection testing.
+### Why Checkpoints?
 
-## 16. Security Architecture
+Persisting the entire match state after every delivery increases write consumption.
 
-Implemented security controls:
+The implementation instead stores every delivery and periodically saves a complete match-state checkpoint.
+
+Checkpoint interval: 24 deliveries.
+
+Additional checkpoints are created at innings and match completion boundaries.
+
+### Recovery Flow
+
+```mermaid
+flowchart TD
+    A[Load persisted checkpoint]
+    B[Read latest delivery sequence]
+    C{Checkpoint behind event history?}
+    D[Read subsequent stored deliveries]
+    E[Reapply stored outcomes]
+    F[Validate reconstructed events]
+    G[Return current match state]
+
+    A --> B
+    B --> C
+    C -->|No| G
+    C -->|Yes| D
+    D --> E
+    E --> F
+    F --> G
+```
+
+Recovery uses stored outcomes rather than generating new random outcomes.
+
+The recovered delivery metadata and score snapshots are checked against persisted events.
+
+Under normal checkpoint operation, no more than 23 subsequent deliveries need to be reconstructed.
+
+### Atomic Persistence
+
+SQLite transactions coordinate:
+
+- Delivery insertion.
+- Required checkpoint updates.
+- Completed match archival.
+
+A failed transaction must not leave a partially persisted delivery.
+
+The transaction behavior and recovery process are covered by automated storage tests.
+
+### Automatic Alarm Recovery
+
+Durable Object alarms schedule the next delivery.
+
+A minute-based Cron Trigger checks whether the demo match has an active alarm.
+
+If an alarm is missing, the watchdog initializes or recovers the match state and schedules another alarm.
+
+The watchdog endpoint is internal and is not exposed as a public administration route.
+
+The recovery mechanism was tested locally by deliberately removing an alarm and observing automatic recovery.
+
+This improves resilience but does not guarantee uninterrupted delivery during platform outages or quota exhaustion.
+
+## 12. Real-Time Communication
+
+### WebSocket Connection
+
+Clients connect using:
+
+```text
+/ws?matchId=demo&since=100
+```
+
+The `since` parameter represents the last processed delivery sequence.
+
+### Message Protocol
+
+| Message | Purpose |
+|---|---|
+| connected | Connection metadata and latest sequence |
+| ball | Historical or live delivery |
+| replay_complete | Historical replay completion |
+| pong | Response to client ping |
+
+Every ball event includes a sequence number, match cycle, innings, delivery outcome, score snapshot and timestamp.
+
+### Broadcast Flow
+
+```mermaid
+sequenceDiagram
+    participant A as Alarm
+    participant M as Match Object
+    participant E as Cricket Engine
+    participant D as SQLite
+    participant C as Connected Clients
+
+    A->>M: Trigger delivery
+    M->>D: Load checkpoint and recent events
+    D-->>M: Current match state
+    M->>E: Generate and process delivery
+    E-->>M: Event and next state
+    M->>D: Persist delivery transaction
+    D-->>M: Commit successful
+    M-->>C: Broadcast ball event
+    M->>A: Schedule next alarm
+```
+
+The Match Durable Object is the authoritative source of event ordering.
+
+The implementation uses Cloudflare's WebSocket Hibernation API to avoid requiring a conventional continuously running WebSocket server.
+
+### Reconnection and Replay
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant M as Match Object
+    participant D as SQLite
+
+    C->>M: Connect with since=100
+    M->>D: Read latest sequence
+    M-->>C: connected
+    M->>D: Retrieve events after 100
+    D-->>M: Ordered historical events
+    M-->>C: ball 101
+    M-->>C: ball 102
+    M-->>C: ball 103
+    M-->>C: replay_complete
+    M-->>C: Subsequent live events
+```
+
+The server checks replay sequence continuity.
+
+The planned frontend must retain the last successfully processed sequence and deduplicate events when reconnecting.
+
+The server provides ordered replay, but network delivery is not equivalent to an exactly-once processing guarantee.
+
+### Optimized Catch-Up
+
+The default WebSocket mode supports full historical replay, subject to quota protection.
+
+An optional optimized mode is available:
+
+```text
+/ws?matchId=demo&since=100&replay=optimized
+```
+
+For gaps of up to 500 deliveries, the client can catch up directly through WebSocket replay.
+
+For larger gaps, optimized mode returns HTTP 409 and requires REST catch-up.
+
+The frontend should retrieve the latest match state before selecting a reconnection strategy.
+
+Browser WebSocket APIs may not expose the HTTP rejection response body, so clients should not depend on reading that body.
+
+### REST Replay
+
+```text
+GET /api/matches/demo/balls?since=100&limit=500
+```
+
+The endpoint supports:
+
+- Ordered replay after a sequence cursor.
+- Optional pagination up to 1,000 deliveries.
+- Streaming JSON array responses.
+- Incremental response reading.
+- Replay metadata headers.
+
+Large responses are processed in bounded server-side batches.
+
+Streaming reduces server-side buffering but does not reduce the total number of rows required for a full replay.
+
+Clients using `response.json()` still accumulate the complete response.
+
+### Replay Budget Protection
+
+Historical REST and WebSocket replay share a global daily reservation budget.
+
+| Configuration | Value |
+|---|---|
+| Daily estimated replay read budget | 2,000,000 rows |
+| Read multiplier | 2 per delivery |
+| Minimum nonempty reservation | 200 rows |
+| Reset boundary | Midnight UTC |
+| Maximum REST page size | 1,000 deliveries |
+| Optimized WebSocket gap limit | 500 deliveries |
+
+Reservations are persisted in SQLite.
+
+Requests exceeding the remaining budget receive HTTP 429.
+
+Reservations are not refunded after client cancellation.
+
+The replay budget protects historical access independently of live simulation.
+
+It is an estimated application-level budget rather than an exact representation of platform billing.
+
+A limitation is that replay requests can exhaust shared capacity for other clients. Extremely large histories may exceed the entire daily replay budget.
+
+## 13. Planned Prediction and Fan Engagement Architecture
+
+### Prediction Engine
+
+Fans will predict the total runs scored during an upcoming over.
+
+Prediction buckets:
+
+| Bucket | Runs |
+|---|---|
+| 0-5 | Zero to five |
+| 6-10 | Six to ten |
+| 11+ | Eleven or more |
+
+Planned rules:
+
+- One prediction per fan, match cycle, innings and over.
+- Predictions lock when the over begins.
+- Correct predictions earn 10 points.
+- Adjacent buckets earn 3 points.
+- Other predictions earn zero points.
+
+Prediction acceptance must be coordinated with authoritative match state.
+
+Settlement must be idempotent to prevent duplicate point awards.
+
+The leaderboard will reflect settled prediction scores.
+
+The handling of incomplete final overs must be explicitly defined and tested during implementation.
+
+### Chat
+
+The planned chat architecture includes:
+
+- Authenticated message submission.
+- Input validation.
+- Per-user rate limiting.
+- AI-assisted abuse detection.
+- Persistent accepted messages.
+- Real-time distribution.
+
+The target chat rate limit is five messages per ten seconds.
+
+Abusive messages should be rejected with HTTP 422.
+
+Moderation must not delay cricket delivery generation.
+
+## 14. AI Architecture
+
+Workers AI is the intended primary inference service.
+
+### Implemented Infrastructure
+
+- Workers AI binding.
+- Commentary batch schema.
+- Commentary validation.
+- Commentary persistence repository.
+- Historical commentary enrichment.
+- Pending, ready and fallback commentary states.
+
+### Planned AI Responsibilities
+
+| Feature | Purpose |
+|---|---|
+| Ball commentary | One factual line for each delivery |
+| Chat moderation | Detect abusive messages |
+| Cricket assistant | Answer questions grounded in stored match data |
+| Innings summaries | Generate summaries and three highlights |
+
+### Proposed Commentary Pipeline
+
+```mermaid
+flowchart TD
+    A[Persisted ball events]
+    B[Bounded commentary batch]
+    C[Workers AI inference]
+    D{Output valid and factual?}
+    E[Store generated commentary]
+    F[Generate factual fallback]
+    G[Persist commentary batch]
+    H[Expose commentary to clients]
+
+    A --> B
+    B --> C
+    C --> D
+    D -->|Yes| E
+    D -->|No| F
+    E --> G
+    F --> G
+    G --> H
+```
+
+AI inference must execute asynchronously relative to the delivery simulation.
+
+A model failure must not prevent score updates.
+
+The commentary storage configuration supports batches of up to eight deliveries.
+
+The final inference scheduling, timeout, retry and backlog-handling policies will be implemented and verified on Day 3.
+
+Batching introduces a potential commentary delay. Immediate live scoring must remain available even when commentary is pending.
+
+### Model Evaluation
+
+Day 0 experiments evaluated Gemma and IBM Granite models.
+
+The IBM Granite model was selected as the initial candidate because preliminary tests showed lower inference consumption.
+
+These experiments do not establish production factual accuracy or sustained quota feasibility.
+
+Generated content must be validated against stored match facts.
+
+The cricket assistant must refuse unsupported questions instead of inventing match information.
+
+Fallback commentary must be distinguished from AI-generated content.
+
+## 15. Scalability Strategy — 100,000 Concurrent Users
+
+### 15.1 Current Implementation
+
+The current system uses one authoritative Match Durable Object for simulation, persistence, replay and WebSocket broadcasting.
+
+This provides a simple consistency model and minimizes infrastructure consumption for the challenge deployment.
+
+The production implementation has been tested with 50 simultaneous WebSocket clients.
+
+It has not been load-tested with 100,000 concurrent users.
+
+### 15.2 Workload Estimation
+
+Assume 100,000 concurrent users watching the same match and one delivery every 2.8 seconds.
+
+| Metric | Estimated volume |
+|---|---|
+| Concurrent WebSocket connections | 100,000 |
+| Deliveries per second | 0.357 |
+| Deliveries per day | 30,857 |
+| Outbound messages per delivery | 100,000 |
+| Average outbound messages per second | 35,714 |
+| Outbound messages per day | Approximately 3.09 billion |
+
+Assuming an illustrative average serialized event size of 600 bytes:
+
+| Network metric | Estimated volume |
+|---|---|
+| Payload per delivery broadcast | 60 MB |
+| Average outbound payload throughput | 21.43 MB/s |
+| Daily outbound payload | Approximately 1.85 TB |
+
+These are decimal-unit payload estimates.
+
+They exclude WebSocket framing, TLS overhead, chat, commentary updates, reconnect traffic and other application requests.
+
+The assumed event size is a capacity-planning input, not a measured production average.
+
+### 15.3 Proposed Distributed Architecture
+
+```mermaid
+flowchart TD
+    Clients[100,000 Concurrent Clients]
+    Edge[Cloudflare Edge API and Connection Router]
+    Auth[Partitioned Authentication Service]
+    Engine[Authoritative Match Durable Object]
+    Store[(Authoritative Event History)]
+    Relay[Ordered Distribution Layer]
+    R1[Regional Relay Group A]
+    R2[Regional Relay Group B]
+    RN[Regional Relay Group N]
+    G1[WebSocket Gateway Shards A]
+    G2[WebSocket Gateway Shards B]
+    GN[WebSocket Gateway Shards N]
+    Cache[Shared Replay and Snapshot Cache]
+    Fan[Partitioned Fan Engagement]
+    AI[Shared AI Processing]
+
+    Clients --> Edge
+    Edge --> Auth
+    Edge --> G1
+    Edge --> G2
+    Edge --> GN
+    Engine --> Store
+    Engine --> Relay
+    Relay --> R1
+    Relay --> R2
+    Relay --> RN
+    R1 --> G1
+    R2 --> G2
+    RN --> GN
+    G1 --> Clients
+    G2 --> Clients
+    GN --> Clients
+    Store --> Cache
+    Cache --> G1
+    Cache --> G2
+    Cache --> GN
+    Edge --> Fan
+    Fan --> Engine
+    Engine --> AI
+    AI --> Relay
+```
+
+This architecture is proposed and is not implemented in the current deployment.
+
+Regional placement is conceptual and would depend on platform placement capabilities and measured latency.
+
+### 15.4 Separate Match Processing from Broadcasting
+
+The authoritative Match Object remains responsible for:
+
+- Cricket simulation.
+- Score calculation.
+- Event sequence assignment.
+- Match lifecycle transitions.
+- Durable event persistence.
+
+It should not directly manage all 100,000 client connections.
+
+Instead, an ordered distribution layer forwards persisted events to independent WebSocket gateway shards.
+
+Each gateway maintains a subset of client connections.
+
+This reduces the number of direct socket operations performed by the authoritative match processor.
+
+### 15.5 Gateway Sharding
+
+An illustrative starting configuration:
+
+| Component | Proposed sizing |
+|---|---|
+| Authoritative match processors | 1 per match |
+| Gateway shards | 100 |
+| Connections per gateway | 1,000 |
+| Total concurrent connections | 100,000 |
+| Average messages per second per gateway | 357 |
+| Peak delivery burst per gateway | 1,000 messages |
+
+The gateway capacity of 1,000 clients is an initial design assumption.
+
+Actual capacity must be established through memory, CPU, network and burst-throughput testing.
+
+Connection assignment could use consistent hashing or capacity-aware routing.
+
+Gateway shards can be added as demand increases.
+
+Multiple relay levels may be introduced to prevent the authoritative Match Object from synchronously contacting every gateway.
+
+### 15.6 Ordering and Consistency
+
+Every event retains its authoritative match identifier, cycle and sequence.
+
+Only the authoritative match processor assigns delivery sequence numbers.
+
+Gateway shards track the latest successfully processed sequence.
+
+When a gateway receives an event:
+
+1. Check the event sequence.
+2. Ignore an already processed event.
+3. Detect missing sequence numbers.
+4. Recover missing events from durable history.
+5. Broadcast events in ascending order.
+
+The distribution layer should support retryable, at-least-once delivery.
+
+Duplicate events must be handled idempotently.
+
+This provides a path toward reliable ordered client processing without assuming exactly-once network delivery.
+
+### 15.7 Durable Event Distribution
+
+A production-scale design should introduce a durable outbox or equivalent event publication mechanism.
+
+The authoritative processor would persist the delivery and its publication record atomically.
+
+A separate distribution process would publish pending events and retry failed deliveries.
+
+This prevents a process failure between database commit and publication from permanently losing a broadcast event.
+
+The current implementation persists before broadcasting but does not implement a separate durable distribution outbox.
+
+### 15.8 Reconnection Storm Protection
+
+A regional outage or gateway restart could cause thousands of clients to reconnect simultaneously.
+
+If every reconnecting client reads complete history directly from the authoritative Match Object, the replay workload can overwhelm normal simulation.
+
+Proposed protections:
+
+- Exponential reconnect backoff.
+- Randomized retry jitter.
+- Per-client and per-gateway rate limits.
+- Cached match snapshots.
+- Shared recent-event buffers.
+- Paginated historical replay.
+- Request coalescing for identical history requests.
+- Admission control during traffic spikes.
+
+Clients should recover only the missing event range.
+
+Immutable historical event segments can be cached or archived separately from the active match database.
+
+### 15.9 Backpressure Management
+
+The system must account for clients with slow or unreliable network connections.
+
+Proposed gateway policies:
+
+- Bound pending outbound work per connection.
+- Monitor slow-consumer indicators supported by the runtime.
+- Avoid unlimited in-memory message queues.
+- Disconnect clients that cannot keep up with the configured delivery policy.
+- Allow disconnected clients to recover through replay.
+- Isolate slow gateways from the authoritative simulation.
+
+Cricket events should not be silently dropped for a connected client without a recovery mechanism.
+
+The delivery engine must not wait indefinitely for slow clients.
+
+### 15.10 Database Scaling
+
+The initial Match Object stores delivery history and current state in one SQLite database.
+
+A larger deployment should separate:
+
+- Active match state.
+- Recent delivery history.
+- Archived match cycles.
+- Long-term immutable event segments.
+- Fan engagement data.
+
+Older events can be transferred to an appropriate archival storage layer.
+
+Replay requests can be served from shared caches and historical storage rather than repeatedly querying the active Match Object.
+
+The current free-tier deployment retains delivery history locally and does not yet implement archival partitioning.
+
+### 15.11 Authentication Scaling
+
+The centralized User Durable Object simplifies unique email enforcement and account rate limiting.
+
+At larger scale, it becomes a potential authentication bottleneck.
+
+A proposed design partitions users using a deterministic hash of normalized email addresses.
+
+Each email must consistently route to the same authoritative partition to preserve uniqueness.
+
+JWT verification remains stateless at the Worker layer.
+
+Additional distributed throttling and abuse protection would be needed for large login bursts.
+
+### 15.12 Prediction and Leaderboard Scaling
+
+Prediction acceptance requires a consistent over-lock decision.
+
+A large-scale design can partition prediction storage by match, cycle, over and user shard.
+
+The authoritative match processor publishes over-start and over-completion events.
+
+Prediction partitions consume these events to enforce locking and perform idempotent settlement.
+
+A settlement identifier prevents duplicate point awards.
+
+Leaderboard aggregation can be asynchronous, with cached top-ranked results.
+
+The architecture must explicitly address delayed over-lock events and race conditions between prediction submission and the authoritative over start.
+
+### 15.13 Chat Scaling
+
+Chat traffic may exceed cricket event traffic during popular matches.
+
+Proposed design:
+
+- Partition chat processing independently from cricket simulation.
+- Apply per-user and global admission limits.
+- Moderate messages before publication.
+- Distribute accepted messages through separate chat channels.
+- Bound moderation queues.
+- Apply retention limits to chat history.
+- Prevent chat overload from affecting score updates.
+
+The cricket event channel should retain priority over optional fan engagement traffic.
+
+### 15.14 AI Scaling
+
+Ball commentary should be generated once per delivery or delivery batch, not separately for every viewer.
+
+The generated commentary can then be distributed to all gateways.
+
+Innings summaries can also be generated once and cached.
+
+Question answering is user-specific and requires additional controls:
+
+- Request rate limits.
+- Input length limits.
+- Bounded inference concurrency.
+- Cached answers for equivalent grounded questions.
+- Per-user and global inference budgets.
+
+AI service failures should degrade optional AI features without interrupting live scores.
+
+### 15.15 Fault Tolerance
+
+| Failure | Proposed recovery |
+|---|---|
+| Match processor restart | Restore checkpoint and replay persisted outcomes |
+| Gateway failure | Reassign connections and recover missed events |
+| Distribution failure | Retry publication from durable outbox |
+| Duplicate publication | Deduplicate by event sequence |
+| Missing event | Retrieve missing range before continuing |
+| Regional disruption | Reconnect through available gateways |
+| AI inference failure | Factual fallback or temporarily unavailable AI feature |
+| Replay overload | Rate limits, cached snapshots and paginated catch-up |
+| Storage pressure | Archive completed match history |
+
+Checkpoint recovery and replay are implemented in the current backend.
+
+Distributed gateway recovery and durable outbox publication remain proposed extensions.
+
+### 15.16 Observability and Scaling Validation
+
+The large-scale deployment should monitor:
+
+- Active connections per gateway.
+- Event publication lag.
+- End-to-end delivery latency.
+- P50, P95 and P99 latency.
+- Missing and duplicate event rates.
+- Reconnection rates.
+- Gateway CPU and memory consumption.
+- Outbound network throughput.
+- Pending distribution work.
+- SQLite operation counts.
+- AI inference latency and consumption.
+
+A proposed staged load-testing plan:
+
+| Stage | Concurrent clients |
+|---|---|
+| Baseline | 50 |
+| Initial gateway test | 1,000 |
+| Multi-gateway test | 10,000 |
+| Regional distribution test | 50,000 |
+| Full target workload | 100,000 |
+
+Each stage should verify ordered delivery, latency, resource consumption and recovery under failure.
+
+Additional tests should include sustained load, synchronized delivery bursts, slow clients and mass reconnection.
+
+Only the 50-client baseline has been completed.
+
+### 15.17 Cost Implications
+
+The 100,000-user architecture is not expected to operate within the same free-tier budget as the challenge deployment.
+
+For example, forwarding every delivery to 100 gateway shards would produce approximately 3.09 million gateway event invocations per day if each delivery requires one invocation per gateway.
+
+This excludes client connections, authentication, replay, relay processing and fan engagement.
+
+A production-scale cost model must account for:
+
+- Worker and Durable Object requests.
+- Billable execution duration.
+- Database operations.
+- Persistent and archival storage.
+- Distribution infrastructure.
+- AI inference.
+- Monitoring and operational requirements.
+
+The exact monetary cost depends on measured workload characteristics and applicable platform pricing.
+
+The challenge deployment prioritizes a small, functional free-tier demonstration. The proposed scaling architecture prioritizes horizontal capacity and operational resilience.
+
+## 16. Performance and Feasibility Testing
+
+### Day 0 Feasibility Prototype
+
+A separate prototype evaluated Cloudflare Durable Objects before development of the main application.
+
+| Metric | Observed result |
+|---|---|
+| Average delivery interval | Approximately 2.8 seconds |
+| Concurrent clients | 50 |
+| Expected messages | 500 |
+| Received messages | 500 |
+| Maximum estimated latency | 567 ms |
+| Missing or out-of-order events | 0 |
+| Reconnection and replay | Passed |
+
+These results apply to the feasibility prototype.
+
+### Day 2 Production Application
+
+Independent testing was performed against the deployed Krikbuzz Live backend.
+
+| Metric | Observed result |
+|---|---|
+| Concurrent WebSocket clients | 50 |
+| Consecutive live deliveries | 10 |
+| Expected messages | 500 |
+| Received messages | 500 |
+| Maximum measured latency | 372 ms |
+| Missing messages | 0 |
+| Duplicate messages | 0 |
+| Sequence errors | 0 |
+| Within one second | Yes |
+
+The observed production benchmark satisfies the tested 50-client delivery scenario.
+
+Latency measurements are approximate because they use server event timestamps and the client machine's clock.
+
+The test does not establish performance under geographically distributed or 100,000-user workloads.
+
+### Production Replay Verification
+
+| Test | Result |
+|---|---|
+| WebSocket catch-up | 7/7 passed |
+| REST streaming | 9/9 passed |
+| Complete historical replay | 1,123 deliveries |
+| Incremental REST decoding | 1,124 deliveries |
+| Stream cancellation | Passed |
+| Real administrator authorization | 6/6 passed |
+
+## 17. Security Architecture
+
+### Implemented Controls
 
 - Salted PBKDF2-SHA256 password hashing.
 - Random password salts.
 - Signed JWTs with expiration.
-- Role-based authorization middleware.
-- Strict request validation.
+- Role-based authorization.
+- Strict runtime input validation.
 - Parameterized SQL statements.
 - Authentication request body limits.
 - Persistent IP and account rate limiting.
 - No-store authentication responses.
 - Single-administrator provisioning.
+- Administrator-only manual simulation.
+- Replay quota protection.
 - Temporary provisioning secret removal.
 - Production secrets managed outside source control.
 
-Production administrator provisioning is currently
-disabled after successful account creation.
+### Secret Management
 
-## 17. Resource and Cost Strategy
+Production JWT secrets are stored through Cloudflare secret management.
 
-The project targets Cloudflare's free tier.
+Local environment files are excluded from version control.
+
+Administrator credentials are not included in repository documentation or source code.
+
+Production authorization tests authenticate through the login API instead of accessing the production signing secret.
+
+Temporary administrator test credential files are removed after testing.
+
+### Known Security Trade-offs
+
+PBKDF2 uses 100,000 iterations, below commonly recommended PBKDF2-SHA256 work factors.
+
+The current implementation does not provide immediate JWT revocation or password recovery.
+
+Account-level rate limiting may permit targeted temporary lockouts.
+
+Fixed-window counters permit bursts near window boundaries.
+
+Hashed IP identifiers should not be treated as anonymous data.
+
+The replay budget is global and does not provide complete per-client abuse isolation.
+
+## 18. Resource and Cost Strategy
+
+### Deployment Objective
+
+The project targets continuous free-tier operation through January 31, 2027.
+
+This is an operational objective rather than a verified uptime guarantee.
+
+### Estimated Simulation Volume
 
 At a 2.8-second delivery interval:
 
-- Approximately 21 deliveries per minute.
-- Approximately 1,286 deliveries per hour.
-- Approximately 30,857 deliveries per day.
+| Period | Estimated deliveries |
+|---|---|
+| Minute | 21 |
+| Hour | 1,286 |
+| Day | 30,857 |
+| 38 days | Approximately 1.17 million |
 
-A delivery may require multiple database operations,
-alarm operations and WebSocket transmissions.
+Actual delivery counts depend on scheduling delays, platform availability and administrator-triggered deliveries.
 
-Resource consumption must therefore be measured
-rather than inferred from delivery counts alone.
+### Implemented Optimizations
 
-Monitoring priorities:
+| Optimization | Purpose |
+|---|---|
+| Periodic state checkpoints | Reduce full-state writes |
+| Event sequence primary key | Efficient ordered replay |
+| Removal of unnecessary secondary indexes | Reduce write amplification |
+| Commentary batch storage | Reduce future commentary writes |
+| WebSocket Hibernation API | Reduce connection-related execution overhead |
+| Streaming REST responses | Bound server-side response buffering |
+| Optional pagination | Reduce unnecessary historical retrieval |
+| Replay reservation budget | Protect historical read capacity |
+| Cron watchdog | Recover missing alarms |
 
-- Worker request usage.
-- Durable Object request usage.
-- Durable Object execution duration.
-- SQLite rows read and written.
-- Database storage growth.
-- WebSocket delivery latency.
-- AI inference consumption.
-- Runtime errors and alarm recovery.
+### Conservative Daily Write Estimate
 
-Continuous operation through the evaluation period
-is a project goal, not yet a verified guarantee.
+| Operation | Estimated daily writes |
+|---|---|
+| Ball event insertion | 30,857 |
+| Alarm scheduling allowance | 30,857 |
+| Regular state checkpoints | 1,286 |
+| Future commentary batch writes | 3,858 |
+| Maximum nonempty replay reservations | 10,000 |
+| Estimated subtotal | 76,858 |
 
-## 18. Architectural Trade-offs
+This is an engineering estimate, not measured billing consumption.
+
+Additional lifecycle checkpoints, match archives, authentication operations and future fan engagement features require further allowance.
+
+Actual alarm and storage accounting must be checked against current platform documentation and dashboard usage.
+
+### Initial Production Worker Metrics
+
+Observed on December 24, 2026:
+
+| Metric | Observed value |
+|---|---|
+| Invocations | 189 |
+| Reported error rate | 0.0% |
+| CPU time P99 | 6.6 ms |
+| Request duration | 760 ms |
+| Startup time | 54 ms |
+
+### Initial Match Durable Object Metrics
+
+| Metric | Observed value |
+|---|---|
+| Requests | Approximately 2,000 |
+| SQLite rows read | Approximately 47,000 |
+| SQLite rows written | Approximately 2,000 |
+| Billable duration | 0.99 GB-seconds |
+| Database storage | 581.63 kB |
+| Median CPU time | 2.24 ms |
+| CPU time P99 | 7.66 ms |
+| Median wall time | 4.89 ms |
+| Median memory usage | 5.4 MB |
+
+The dashboard time range was 24 hours, but the deployment had been active for approximately one hour.
+
+These measurements include production integration tests and historical replay traffic.
+
+They should not be interpreted as complete daily consumption.
+
+### Error Investigation
+
+The Match Durable Object dashboard reported 58 client disconnections.
+
+The displayed error breakdown showed no CPU limit, memory limit or internal errors.
+
+The disconnections are consistent with connection testing and stream cancellation.
+
+Individual events were not correlated with invocation-level logs.
+
+### Storage Projection
+
+A local storage audit observed:
+
+| Metric | Value |
+|---|---|
+| Stored deliveries | 1,574 |
+| SQLite database size | 843,776 bytes |
+| Approximate database bytes per delivery | 536 |
+| Projected daily growth | 16.54 MB |
+| Projected growth over 38 days | 628.58 MB |
+
+This projection excludes future commentary, predictions, chat and leaderboard data.
+
+SQLite storage growth is not necessarily linear, and database page allocation may change the observed bytes-per-delivery ratio.
+
+### Platform Limits
+
+Current platform allowances must be checked before deployment and monitored throughout the evaluation period.
+
+Official reference:
+
+https://developers.cloudflare.com/durable-objects/platform/pricing/
+
+Storage limits reference:
+
+https://developers.cloudflare.com/durable-objects/platform/limits/
+
+The current implementation does not automatically increase paid capacity when quotas are exhausted.
+
+A longer production observation period and additional AI quota testing remain necessary.
+
+## 19. Architectural Trade-offs
 
 | Decision | Benefit | Limitation |
-| --- | --- | --- |
+|---|---|---|
 | Cloudflare Workers | Low infrastructure maintenance | Runtime and platform limits |
-| Durable Objects | Consistent state coordination | Per-object bottlenecks |
-| SQLite | Integrated persistence | Storage partitioning required at scale |
+| Durable Objects | Coordinated authoritative state | Per-object throughput bottleneck |
+| SQLite | Integrated durable persistence | Storage partitioning required at scale |
+| JSON match state | Fewer relational writes | Less flexible analytical querying |
+| Periodic checkpoints | Reduced write consumption | State reconstruction overhead |
+| Persistent event history | Reliable replay and recovery | Continuous storage growth |
+| Removed secondary indexes | Reduced write amplification | Some historical queries require bounded scans |
 | Native WebSockets | Direct real-time updates | Connection management complexity |
+| Streaming replay | Reduced server-side buffering | Total replay reads remain proportional to history |
+| Global replay budget | Protects shared read capacity | One client may consume shared capacity |
 | Fixed-window rate limits | Simple persistent counters | Boundary bursts |
 | Centralized User Object | Simple uniqueness enforcement | Authentication bottleneck |
-| JWT authentication | Stateless verification | No immediate token revocation |
+| JWT authentication | Stateless token verification | No immediate revocation |
 | Single administrator | Reduced provisioning complexity | Limited recovery and administration |
-| Batched AI commentary | Lower inference overhead | Potential commentary delay |
+| Batched commentary storage | Reduced write overhead | Potential commentary delay |
+| Proposed distributed fan-out | Horizontal connection scalability | Additional coordination and cost |
 
-## 19. Current Limitations
+## 20. Current Limitations
 
-- PBKDF2 uses 100,000 iterations, below commonly
-  recommended PBKDF2-SHA256 work factors.
-- Password recovery is not implemented.
-- JWT revocation is not implemented.
-- Account-level throttling may allow targeted lockouts.
-- Hashed IP identifiers are not anonymous data.
-- Distributed account-based throttling has not been
-  independently verified through production HTTP tests.
-- Detailed production CPU measurements remain pending.
-- Continuous free-tier operation remains unverified.
-- Match simulation and frontend implementation are pending.
+- Only one continuously cycling demo match is exposed.
+- Cricket rules intentionally model a controlled subset of professional cricket.
+- Tied matches do not trigger a Super Over.
+- Predictions, chat, leaderboard and frontend remain under development.
+- Production AI commentary generation is not yet implemented.
+- Password recovery and JWT revocation are not implemented.
+- PBKDF2 work factor remains below commonly recommended levels.
+- Account-level throttling may permit targeted temporary lockouts.
+- Distributed account throttling has not been independently verified through production HTTP tests.
+- Full historical replay can exceed the daily replay budget.
+- Replay quota protection does not guarantee protection against every abuse pattern.
+- A single Match Object currently performs direct WebSocket broadcasting.
+- Distributed fan-out and durable outbox publication are proposed, not implemented.
+- Long-term archival storage is not implemented.
+- Full 24-hour resource consumption remains unverified.
+- Continuous operation through the evaluation period is not guaranteed.
+- Performance at 100,000 concurrent users has not been measured.
 
-## 20. Day 1 Verification Status
+## 21. Development Verification
+
+### Day 1 — December 23, 2026
 
 Completed:
 
@@ -526,12 +1528,57 @@ Completed:
 - 12 local HTTP rate limiting checks.
 - 6 production authentication smoke checks.
 
-Pending:
+### Day 2 — December 24, 2026
 
-- Cricket simulation correctness.
-- Final application WebSocket load testing.
-- Prediction settlement testing.
-- AI factual accuracy and moderation testing.
+Completed:
+
+- Cricket simulation and scoring implementation.
+- Match lifecycle and automatic restart.
+- SQLite delivery persistence.
+- Checkpoint-based state recovery.
+- Durable Object alarm scheduling.
+- Cron-based alarm recovery.
+- Match REST APIs.
+- Native WebSocket broadcasting.
+- Ordered replay and reconnection.
+- Streaming historical replay.
+- Replay budget protection.
+- Commentary batch storage infrastructure.
+- Administrator-only manual simulation.
+- Production deployment.
+- 1,382 automated tests across 47 files.
+- 50-client production WebSocket benchmark.
+- 500/500 live messages received.
+- Maximum measured production delivery latency of 372 ms.
+- Production WebSocket catch-up checks: 7/7.
+- Production REST streaming checks: 9/9.
+- Production administrator authorization checks: 6/6.
+- Initial production resource monitoring.
+- Durable Object error classification.
+
+### Remaining Verification
+
+- Prediction locking and settlement.
+- Leaderboard correctness.
+- Chat rate limiting and moderation.
+- AI commentary factual accuracy.
+- AI backlog recovery.
+- Grounded cricket question answering.
+- Innings summaries.
 - Browser and accessibility testing.
-- Long-duration resource consumption testing.
+- Offline and PWA behavior.
+- Final integrated application load testing.
+- Long-duration resource consumption.
 - Final deployment and evaluator access.
+
+## 22. Architectural Conclusion
+
+The Day 2 implementation establishes a working event-driven backend with authoritative cricket state, durable delivery history, automatic match progression and ordered real-time communication.
+
+The architecture has demonstrated reliable delivery to 50 concurrent production WebSocket clients during a controlled benchmark.
+
+The proposed 100,000-user architecture extends the same authoritative event model through distributed gateways, hierarchical fan-out, durable publication, partitioned services and shared replay infrastructure.
+
+The current challenge deployment remains intentionally lightweight while providing a documented path toward larger-scale production operation.
+
+Future scalability claims must be supported by staged load testing and measured resource consumption.

@@ -249,8 +249,9 @@ Production rate limiting rejected the eleventh
 login attempt within the tested fixed window
 with HTTP 429 and a valid Retry-After header.
 
-Detailed production CPU and long-duration
-resource consumption verification remain pending.
+Initial production CPU measurements were subsequently
+collected on Day 2. Long-duration resource consumption
+verification remains pending.
 
 ## 9. Security and Privacy Practices
 
@@ -288,19 +289,501 @@ application results.
 Unverified capabilities are documented as planned
 features rather than completed functionality.
 
-## 11. Remaining Development Log
+## 11. Day 2 — December 24, 2026
 
-### Day 2
-Pending.
+### Development Objective
 
-### Day 3
-Pending.
+Implement, test and deploy the cricket simulation engine, persistent match storage, automatic match lifecycle and real-time communication infrastructure.
 
-### Day 4
-Pending.
+Additional objectives included reliable reconnection, resource optimization and preparation for AI-assisted fan engagement.
 
-### Day 5
-Pending.
+### AI-Assisted Implementation
 
-This document will be updated throughout the
-five-day development challenge.
+ChatGPT assisted with the design and implementation of:
+
+- TypeScript cricket domain models.
+- Fictional teams and player configurations.
+- Weighted delivery probabilities.
+- Match-phase-dependent batting behavior.
+- Chase-aware simulation strategies.
+- Cricket scoring and delivery accounting.
+- Batter and bowler statistics.
+- Strike rotation and wicket replacement.
+- Bowling limits and bowler rotation.
+- Extras and free-hit handling.
+- Innings transitions and target calculation.
+- Match result calculation.
+- Automatic match restart.
+- SQLite database schemas and repositories.
+- Transactional delivery persistence.
+- Durable Object integration.
+- Automatic delivery scheduling.
+- REST match and historical replay APIs.
+- Native WebSocket broadcasting.
+- Ordered reconnection and replay.
+- Administrator-only simulation.
+- Checkpoint-based state recovery.
+- Batched commentary persistence.
+- Streaming REST responses.
+- Replay quota protection.
+- Cron-based alarm recovery.
+- Automated and integration tests.
+- Production load testing.
+- Resource monitoring and interpretation.
+- Architecture and project documentation.
+
+### Developer Involvement
+
+Implementation was performed incrementally in the local development environment.
+
+The developer executed the supplied commands, reviewed implementation explanations, applied code changes, investigated errors and verified behavior through automated tests, HTTP requests, WebSocket clients and Cloudflare dashboard measurements.
+
+Implementation stages were verified before proceeding to subsequent stages.
+
+Production credentials were managed separately from the AI-assisted development process.
+
+Actual administrator passwords and production signing secrets were not included in the AI conversation or repository documentation.
+
+## 12. Day 2 — Architectural Decisions
+
+### Decision 1 — Separate Simulation from Scoring
+
+The random delivery generation logic was separated from the cricket scoring processor.
+
+The simulation engine generates an outcome, while the scoring processor applies cricket rules and calculates the next match state.
+
+Benefits:
+
+- Improved testability.
+- Clear separation of responsibilities.
+- Deterministic state reconstruction.
+- Reduced dependence on runtime infrastructure.
+
+### Decision 2 — Authoritative Match State
+
+One Match Durable Object coordinates the demo match.
+
+Delivery sequence assignment, match transitions and persistence are controlled by the authoritative object.
+
+This simplifies consistency and avoids conflicting match updates.
+
+The limitation is that direct broadcasting from one object may become a bottleneck under larger workloads.
+
+### Decision 3 — Persist Before Broadcasting
+
+Delivery events are persisted before being transmitted to WebSocket clients.
+
+This enables missed deliveries to be recovered after disconnection.
+
+The implementation does not claim exactly-once network delivery.
+
+Clients must retain their last processed sequence and handle duplicate events during reconnection.
+
+### Decision 4 — Checkpoint-Based State Recovery
+
+The initial persistence approach stored complete match state after each delivery.
+
+Resource estimates indicated that this would increase database write consumption unnecessarily.
+
+The implementation was revised to persist every delivery while saving complete state checkpoints every 24 deliveries and at lifecycle boundaries.
+
+The latest match state can be reconstructed using stored delivery outcomes.
+
+This reduces write consumption at the expense of additional reconstruction work.
+
+### Decision 5 — Batched Commentary Storage
+
+Individual commentary updates would introduce additional database writes for every delivery.
+
+Commentary persistence was redesigned to support batches of up to eight deliveries.
+
+The repository supports sequential batch creation, partial batch extension and historical event enrichment.
+
+AI inference is not yet connected to the production simulation.
+
+### Decision 6 — Streaming Historical Replay
+
+Returning an entire match history through a single in-memory response could become expensive as the demo continues running.
+
+REST replay was redesigned to stream JSON responses in bounded batches.
+
+Optional pagination was introduced for clients that do not require the complete history.
+
+Streaming reduces server-side buffering but does not eliminate historical database reads or client-side memory consumption.
+
+### Decision 7 — Replay Quota Protection
+
+Repeated historical replay requests could consume a significant portion of the available database read allowance.
+
+A persistent daily replay reservation budget was introduced.
+
+The current implementation uses:
+
+- A global estimated budget of 2,000,000 rows per UTC day.
+- An estimated read multiplier of two rows per delivery.
+- A minimum reservation of 200 rows for nonempty replay requests.
+- HTTP 429 responses when insufficient budget remains.
+
+The replay budget is an application-level protection mechanism rather than a direct measurement of platform billing.
+
+It introduces a deliberate trade-off between unrestricted historical access and protecting the continuously running demo.
+
+Very large historical requests may exceed the entire daily replay budget.
+
+### Decision 8 — Automatic Alarm Recovery
+
+Durable Object alarms schedule automatic cricket deliveries.
+
+A minute-based cron watchdog was introduced to recover missing simulation alarms.
+
+The recovery mechanism was verified locally by temporarily removing the scheduled alarm and observing recovery.
+
+The normal alarm implementation was restored after testing.
+
+This mechanism improves resilience but does not guarantee uninterrupted operation during platform failures or quota exhaustion.
+
+### Decision 9 — Proposed Scaling to 100,000 Concurrent Users
+
+The challenge requires consideration of substantially larger concurrent workloads.
+
+AI assistance was used to explore:
+
+- Distributed WebSocket gateway shards.
+- Hierarchical event fan-out.
+- Authoritative event sequencing.
+- Durable event publication.
+- Reconnection storm protection.
+- Backpressure management.
+- Authentication partitioning.
+- Historical replay caching.
+- Fan engagement partitioning.
+- Shared AI inference.
+- Infrastructure cost implications.
+
+The proposed architecture uses an illustrative configuration of 100 gateway shards with 1,000 concurrent connections per shard.
+
+These values are capacity-planning assumptions, not measured platform limits.
+
+The distributed architecture is documented in ARCHITECTURE.md but is not implemented in the current deployment.
+
+## 13. Day 2 — Debugging and Corrections
+
+### Issue 5 — WebSocket Route Registration
+
+The initial WebSocket connection returned HTTP 404.
+
+The real-time route had not been registered in the main application entry point.
+
+Resolution:
+
+- Registered the WebSocket route.
+- Verified connection establishment.
+- Verified connection metadata and replay completion messages.
+- Tested live delivery reception and ping responses.
+
+### Issue 6 — Match Lifecycle Test Coverage
+
+During innings transition implementation, existing target-related tests were unintentionally removed while updating test coverage.
+
+Resolution:
+
+- Restored the missing target calculation tests.
+- Updated tests to reflect automatic innings transitions.
+- Added complete match lifecycle tests.
+- Repeated the automated test suite.
+
+This demonstrated the importance of checking existing coverage when AI-assisted changes modify test files.
+
+### Issue 7 — Database Write Amplification
+
+Initial resource estimates identified excessive database write consumption caused by frequent state updates and secondary indexes.
+
+Resolution:
+
+- Removed unnecessary secondary indexes.
+- Introduced periodic state checkpoints.
+- Added deterministic state reconstruction.
+- Introduced batched commentary storage.
+- Repeated storage and simulation tests.
+- Performed local database size audits.
+
+The resulting design reduced estimated write consumption.
+
+Long-duration production measurements are still required.
+
+### Issue 8 — Historical Replay Growth
+
+The continuously running simulator produces an expanding delivery history.
+
+Large historical requests could increase memory consumption and database read usage.
+
+Resolution:
+
+- Introduced bounded REST streaming.
+- Added optional replay pagination.
+- Added optimized WebSocket catch-up.
+- Added persistent replay quota protection.
+- Tested multi-batch responses and stream cancellation.
+
+The default replay behavior remains available subject to quota protection.
+
+### Issue 9 — Missing Alarm Recovery
+
+The automatic simulator required a recovery mechanism for situations where its next alarm was missing.
+
+Resolution:
+
+- Added a minute-based cron watchdog.
+- Created an internal alarm recovery endpoint.
+- Temporarily removed alarm scheduling during isolated local testing.
+- Verified that the watchdog recovered simulation.
+- Restored normal alarm scheduling.
+- Repeated automatic progression checks.
+
+The temporary fault-injection changes were not retained in the final implementation.
+
+### Issue 10 — Replay Budget Exhaustion Testing
+
+Testing the normal daily replay budget directly would require unnecessary resource consumption.
+
+Resolution:
+
+- Temporarily reduced the replay budget in local development.
+- Used an isolated local persistence directory.
+- Exhausted the reduced replay budget.
+- Verified HTTP 429 responses.
+- Confirmed automatic simulation continued.
+- Confirmed current-sequence WebSocket connections remained available.
+- Restored the normal replay budget.
+
+The production replay budget was not reduced for this experiment.
+
+### Issue 11 — Production Durable Object Error Classification
+
+The Cloudflare dashboard displayed 58 Durable Object errors during initial production monitoring.
+
+Further inspection classified all 58 as client disconnections.
+
+The displayed breakdown showed:
+
+- CPU limit errors: zero.
+- Memory limit errors: zero.
+- Internal errors: zero.
+
+The disconnections were consistent with WebSocket connection testing and REST stream cancellation.
+
+Individual disconnections were not conclusively correlated with invocation-level logs.
+
+No unsupported claim was made that the production deployment had experienced zero errors.
+
+## 14. Day 2 — Testing Evidence
+
+### Automated Testing
+
+| Verification | Result |
+|---|---|
+| Automated tests | 1,382 passed |
+| Test files | 47 |
+| Local administrator authorization | 6/6 passed |
+| Automatic match restart | 6/6 passed |
+| Checkpoint reconstruction | Passed |
+| SQLite transaction rollback | Passed |
+| Commentary batch persistence | Passed |
+| Replay budget protection | Passed |
+| Local cron alarm recovery | Passed |
+
+The automated suite includes authentication, cricket rules, simulation probabilities, scoring, match lifecycle, persistence, state recovery and replay protection.
+
+The test count is not equivalent to a measured code coverage percentage.
+
+### Production WebSocket Benchmark
+
+The final application was independently tested against its deployed backend.
+
+| Metric | Observed result |
+|---|---|
+| Concurrent clients | 50 |
+| Consecutive live deliveries | 10 |
+| Expected messages | 500 |
+| Received messages | 500 |
+| Maximum measured latency | 372 ms |
+| Missing messages | 0 |
+| Sequence errors | 0 |
+| Duplicate messages | 0 |
+| All measured deliveries within one second | Yes |
+
+Latency was estimated using server event timestamps and the client machine's local clock.
+
+These results describe a controlled 50-client benchmark rather than a sustained or geographically distributed production workload.
+
+### Production Integration Testing
+
+| Verification | Result |
+|---|---|
+| WebSocket catch-up | 7/7 passed |
+| REST streaming | 9/9 passed |
+| Administrator authorization | 6/6 passed |
+| Complete historical replay | 1,123 deliveries |
+| Incremental REST decoding | 1,124 deliveries |
+| Automatic production progression | Observed |
+| Production match cycle progression | Observed |
+
+Production administrator testing used real authentication through the deployed login endpoint.
+
+The production signing secret was not required by the test script.
+
+Temporary local administrator test credentials were removed after testing.
+
+## 15. Day 2 — Resource Monitoring
+
+Initial production measurements were inspected through the Cloudflare dashboard.
+
+### Worker Metrics
+
+| Metric | Observed value |
+|---|---|
+| Invocations | 189 |
+| Reported error rate | 0.0% |
+| CPU time P99 | 6.6 ms |
+| Request duration | 760 ms |
+| Startup time | 54 ms |
+
+### Match Durable Object Metrics
+
+| Metric | Observed value |
+|---|---|
+| Requests | Approximately 2,000 |
+| SQLite rows read | Approximately 47,000 |
+| SQLite rows written | Approximately 2,000 |
+| Billable duration | 0.99 GB-seconds |
+| Database storage | 581.63 kB |
+| Median CPU time | 2.24 ms |
+| CPU time P99 | 7.66 ms |
+| Median wall time | 4.89 ms |
+| Median memory usage | 5.4 MB |
+
+The dashboard displayed a 24-hour time range, but the Day 2 deployment had been active for approximately one hour.
+
+These observations include integration testing and replay activity.
+
+They do not represent a complete daily usage baseline.
+
+### Local Storage Audit
+
+| Metric | Observed or estimated value |
+|---|---|
+| Stored deliveries | 1,574 |
+| SQLite database size | 843,776 bytes |
+| Approximate bytes per delivery | 536 |
+| Estimated daily storage growth | 16.54 MB |
+| Estimated storage growth over 38 days | 628.58 MB |
+
+The storage projections are based on an observed local database sample.
+
+They exclude future AI commentary and fan engagement data.
+
+### Resource Evaluation
+
+AI assistance was used to calculate approximate daily delivery volume, database write consumption and storage growth.
+
+The conservative daily write estimate was approximately 76,858 operations, including allowances for future commentary batches and replay reservations.
+
+This estimate is not a measured daily billing result.
+
+Platform accounting rules, additional lifecycle writes and future features must be considered.
+
+Continuous free-tier operation through January 31, 2027, remains an objective rather than a verified guarantee.
+
+## 16. Day 2 — AI Limitations and Human Review
+
+The Day 2 implementation demonstrated several limitations of AI-assisted development:
+
+| Limitation | Mitigation |
+|---|---|
+| Missing route integration | Actual HTTP and WebSocket testing |
+| Accidental removal of existing tests | Test coverage review and restoration |
+| Underestimated database write amplification | Resource calculations and storage audits |
+| Incomplete replay scalability considerations | Streaming, pagination and quota protection |
+| Unverified platform assumptions | Dashboard inspection and explicit documentation |
+| Potentially misleading error interpretation | Detailed error classification |
+| Unsupported large-scale performance claims | Separation of measured results and proposed architecture |
+
+AI-generated suggestions were treated as implementation candidates rather than independently verified facts.
+
+Actual test results and observed production behavior were used to evaluate the implementation.
+
+The current application has not been tested with 100,000 concurrent users.
+
+Production AI commentary accuracy and inference consumption remain unverified.
+
+## 17. Day 2 — Security and Privacy
+
+Security practices maintained during development:
+
+- Production secrets remain outside source control.
+- Administrator credentials are not published.
+- Local environment files are ignored by Git.
+- Temporary administrator test credentials were removed.
+- Production tests do not require the production JWT signing secret.
+- SQLite database files and local persistence directories are excluded from version control.
+- Development backups are excluded from version control.
+- Internal alarm recovery routes are not publicly exposed.
+- Administrator simulation requires role-based authorization.
+- Historical replay is protected by a persistent reservation budget.
+
+A final staged-file security audit is required before the Day 2 commit.
+
+## 18. Remaining Development Log
+
+### Day 3 — Fan Engagement and AI
+
+Planned:
+
+- Fan prediction submission.
+- Prediction locking and settlement.
+- Leaderboard calculation.
+- Live chat.
+- Chat rate limiting.
+- AI-assisted chat moderation.
+- Asynchronous ball commentary generation.
+- Commentary backlog management.
+- Grounded cricket question answering.
+- Innings summaries.
+- AI resource monitoring.
+
+### Day 4 — Frontend and User Experience
+
+Planned:
+
+- React frontend.
+- Authentication interface.
+- Live match dashboard.
+- WebSocket client integration.
+- Reconnection and client-side deduplication.
+- Prediction interface.
+- Leaderboard and chat interface.
+- Responsive and accessible design.
+- Offline PWA support.
+- Voice-based questions.
+- Wicket notifications.
+- Fan Pulse.
+- While You Were Away.
+- Lite Mode.
+- Audio commentary.
+
+### Day 5 — Final Verification and Submission
+
+Planned:
+
+- End-to-end application testing.
+- Final integrated WebSocket load testing.
+- Browser and accessibility testing.
+- AI factual accuracy testing.
+- Long-duration resource review.
+- Security audit.
+- Final deployment verification.
+- Evaluator access preparation.
+- Documentation review.
+- Submission preparation.
+
+This document will continue to be updated throughout the five-day development challenge.

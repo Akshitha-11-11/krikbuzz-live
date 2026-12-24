@@ -15,6 +15,9 @@
       }
     ]
   },
+  "triggers": {
+  "crons": ["* * * * *"]
+},
   "migrations": [
     {
       "tag": "v1",
