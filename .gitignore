@@ -84,3 +84,5 @@ yarn-error.log*
 .DS_Store
 Thumbs.db
 Desktop.ini
+# Temporary local test data
+*.local.json

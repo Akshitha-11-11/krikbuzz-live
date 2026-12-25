@@ -2,12 +2,29 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../types/app";
 
-import { requireAuth } from "../middleware/auth";
+import {
+  summaryCycleSchema,
+} from "../validation/summary.schema";
 
+import { requireAuth } from "../middleware/auth";
+import {
+  chatSchema,
+} from "../validation/chat.schema";
 import { requireRole } from "../middleware/role";
 import {
   DEMO_MATCH_ID,
 } from "../services/cricket/constants";
+
+import { bodyLimit } from "hono/body-limit";
+import { askSchema } from "../validation/ask.schema";
+
+import {
+  predictionSchema,
+} from "../validation/prediction.schema";
+
+import {
+  getUserProfile,
+} from "../services/user-profile";
 
 import {
   matchIdSchema,
@@ -157,5 +174,333 @@ matches.post(
     );
   }
 );
+
+matches.post(
+  "/:id/predictions",
+
+  requireAuth,
+
+  requireRole("fan"),
+
+  bodyLimit({
+    maxSize: 2048,
+    onError: (c) =>
+      c.json(
+        { error: "Request body too large" },
+        413
+      ),
+  }),
+
+  async (c) => {
+    const matchId = matchIdSchema.safeParse(
+      c.req.param("id")
+    );
+
+    if (!matchId.success) {
+      return c.json(
+        { error: "Match not found" },
+        404
+      );
+    }
+
+    let body: unknown;
+
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json(
+        { error: "Invalid JSON" },
+        400
+      );
+    }
+
+    const parsed =
+      predictionSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return c.json(
+        { error: "Invalid prediction data" },
+        400
+      );
+    }
+
+    const user = c.get("user");
+
+    const profile = await getUserProfile(
+      c.env,
+      user.id
+    );
+
+    if (!profile) {
+      return c.json(
+        { error: "User not found" },
+        401
+      );
+    }
+
+    if (profile.role !== "fan") {
+      return c.json(
+        { error: "Forbidden" },
+        403
+      );
+    }
+
+    const stub = getMatchStub(c.env);
+
+    return stub.fetch(
+      "https://match.internal/predictions",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          userId: profile.id,
+          userName: profile.name,
+          prediction: parsed.data,
+        }),
+      }
+    );
+  }
+);
+
+matches.get(
+  "/:id/leaderboard",
+  async (c) => {
+    const matchId = matchIdSchema.safeParse(
+      c.req.param("id")
+    );
+
+    if (!matchId.success) {
+      return c.json(
+        { error: "Match not found" },
+        404
+      );
+    }
+
+    const stub = getMatchStub(c.env);
+
+    return stub.fetch(
+      "https://match.internal/leaderboard"
+    );
+  }
+);
+
+matches.post(
+  "/:id/chat",
+
+  requireAuth,
+
+  requireRole("fan", "admin"),
+
+  bodyLimit({
+    maxSize: 2048,
+    onError: (c) =>
+      c.json(
+        { error: "Request body too large" },
+        413
+      ),
+  }),
+
+  async (c) => {
+    const matchId = matchIdSchema.safeParse(
+      c.req.param("id")
+    );
+
+    if (!matchId.success) {
+      return c.json(
+        { error: "Match not found" },
+        404
+      );
+    }
+
+    let body: unknown;
+
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json(
+        { error: "Invalid JSON" },
+        400
+      );
+    }
+
+    const parsed = chatSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return c.json(
+        { error: "Invalid chat message" },
+        400
+      );
+    }
+
+    const user = c.get("user");
+
+    const profile = await getUserProfile(
+      c.env,
+      user.id
+    );
+
+    if (!profile) {
+      return c.json(
+        { error: "User not found" },
+        401
+      );
+    }
+
+    const stub = getMatchStub(c.env);
+
+    return stub.fetch(
+      "https://match.internal/chat",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          userId: profile.id,
+          userName: profile.name,
+          role: profile.role,
+          text: parsed.data.text,
+        }),
+      }
+    );
+  }
+);
+
+matches.get(
+  "/:id/chat",
+  async (c) => {
+    const matchId = matchIdSchema.safeParse(
+      c.req.param("id")
+    );
+
+    if (!matchId.success) {
+      return c.json(
+        { error: "Match not found" },
+        404
+      );
+    }
+
+    const stub = getMatchStub(c.env);
+
+    return stub.fetch(
+      "https://match.internal/chat"
+    );
+  }
+);
+
+matches.post(
+  "/:id/ask",
+
+  requireAuth,
+
+  requireRole("fan", "admin"),
+
+  bodyLimit({
+    maxSize: 2048,
+    onError: (c) =>
+      c.json(
+        { error: "Request body too large" },
+        413
+      ),
+  }),
+
+  async (c) => {
+    const matchId = matchIdSchema.safeParse(
+      c.req.param("id")
+    );
+
+    if (!matchId.success) {
+      return c.json(
+        { error: "Match not found" },
+        404
+      );
+    }
+
+    let body: unknown;
+
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json(
+        { error: "Invalid JSON" },
+        400
+      );
+    }
+
+    const parsed = askSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return c.json(
+        { error: "Invalid question" },
+        400
+      );
+    }
+
+    const stub = getMatchStub(c.env);
+
+    return stub.fetch(
+      "https://match.internal/ask",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+body: JSON.stringify({
+  userId: c.get("user").id,
+  question: parsed.data.question,
+}),      }
+    );
+  }
+);
+
+matches.get(
+  "/:id/summaries",
+
+  async (c) => {
+    const matchId =
+      matchIdSchema.safeParse(
+        c.req.param("id")
+      );
+
+    if (!matchId.success) {
+      return c.json(
+        { error: "Match not found" },
+        404
+      );
+    }
+
+    const cycle = c.req.query("cycle");
+
+    const url = new URL(
+      "https://match.internal/summaries"
+    );
+
+    if (cycle !== undefined) {
+      const parsed =
+        summaryCycleSchema.safeParse(cycle);
+
+      if (!parsed.success) {
+        return c.json(
+          { error: "Invalid match cycle" },
+          400
+        );
+      }
+
+      url.searchParams.set(
+        "cycle",
+        String(parsed.data)
+      );
+    }
+
+    const stub = getMatchStub(c.env);
+
+    return stub.fetch(url.toString());
+  }
+);
+
+
+
 
 export default matches;

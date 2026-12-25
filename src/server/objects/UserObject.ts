@@ -227,11 +227,12 @@ export class UserObject extends DurableObject<Env> {
     }
 
     const allowedPaths = [
-      "/signup",
-      "/login",
-      "/provision-admin",
-      "/rate-limit"
-    ];
+  "/signup",
+  "/login",
+  "/provision-admin",
+  "/rate-limit",
+  "/profile"
+];
 
     if (!allowedPaths.includes(url.pathname)) {
       return Response.json(
@@ -250,6 +251,47 @@ export class UserObject extends DurableObject<Env> {
         { status: 400 }
       );
     }
+    if (url.pathname === "/profile") {
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("userId" in body) ||
+    typeof body.userId !== "string" ||
+    body.userId.length === 0 ||
+    body.userId.length > 128
+  ) {
+    return Response.json(
+      { error: "Invalid user ID" },
+      { status: 400 }
+    );
+  }
+
+  const user = this.ctx.storage.sql.exec<{
+    id: string;
+    name: string;
+    role: string;
+  }>(
+    `
+    SELECT id, name, role
+    FROM users
+    WHERE id = ?
+    `,
+    body.userId
+  ).toArray()[0];
+
+  if (!user) {
+    return Response.json(
+      { error: "User not found" },
+      { status: 404 }
+    );
+  }
+
+  return Response.json(user, {
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  });
+}
     if (url.pathname === "/rate-limit") {
 
   const result = rateLimitSchema.safeParse(body);

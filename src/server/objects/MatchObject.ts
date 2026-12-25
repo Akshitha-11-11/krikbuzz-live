@@ -7,6 +7,46 @@ import {
   getReplayStrategy,
   WEBSOCKET_CATCHUP_LIMIT,
 } from "../services/cricket/replay.config";
+import { askSchema } from "../validation/ask.schema";
+
+import {
+  buildAskContext,
+  MAX_ASK_RECENT_DELIVERIES,
+} from "../services/ai/ask/ask-context";
+
+import {
+  AskService,
+} from "../services/ai/ask/ask.service";
+import {
+  PREDICTION_SCHEMA,
+} from "../db/prediction.schema";
+
+import {
+  PredictionRepository,
+  PredictionError,
+} from "../db/prediction.repository";
+
+import { CHAT_SCHEMA } from "../db/chat.schema";
+
+import {
+  ChatRepository,
+} from "../db/chat.repository";
+
+import {
+  chatSchema,
+} from "../validation/chat.schema";
+
+import {
+  ModerationService,
+} from "../services/ai/moderation/moderation.service";
+
+import {
+  DurableObjectAIProvider,
+} from "../services/ai/providers/durable-object.provider";
+
+import {
+  predictionSchema,
+} from "../validation/prediction.schema";
 
 import { MATCH_SCHEMA } from "../db/match.schema";
 import type {
@@ -28,6 +68,27 @@ import type {
 import {
   createDemoMatch,
 } from "../services/cricket/match";
+
+import {
+  COMMENTARY_RECOVERY_SCHEMA,
+} from "../db/commentary-recovery.schema";
+
+import {
+  CommentaryRecoveryRepository,
+} from "../db/commentary-recovery.repository";
+
+import {
+  calculateRecoveryCutoff,
+} from "../services/ai/commentary/commentary-recovery.config";
+
+import {
+  COMMENTARY_BATCH_SIZE,
+  MAX_COMMENTARY_WAIT_MS,
+} from "../db/commentary.config";
+
+import {
+  commentaryBatchSchema,
+} from "../validation/commentary.schema";
 
 import {
   DEMO_MATCH_ID,
@@ -63,12 +124,163 @@ import {
 import type {
   ReplayBudgetResult,
 } from "../types/replay-budget";
+import {
+  SUMMARY_SCHEMA,
+} from "../db/summary.schema";
+
+import {
+  SummaryRepository,
+} from "../db/summary.repository";
+
+import {
+  buildSummaryFacts,
+} from "../services/ai/summary/summary-facts";
+
+import {
+  buildSummaryCandidates,
+} from "../services/ai/summary/summary-prompt";
+
+import {
+  summaryCompletionSchema,
+  summaryCycleSchema,
+} from "../validation/summary.schema";
 
 export class MatchObject extends DurableObject<Env> {
   private readonly repository: MatchRepository;
   private readonly commentaryRepository: CommentaryRepository;
   private readonly replayBudgetRepository:
   ReplayBudgetRepository;
+  private readonly commentaryRecovery:
+  CommentaryRecoveryRepository;
+  private readonly chatRepository: ChatRepository;
+  private readonly askService: AskService;
+
+private readonly moderationService: ModerationService;
+private readonly summaryRepository: SummaryRepository;
+
+private readonly predictionRepository:
+  PredictionRepository;
+
+private async saveCommentaryBatch(
+  request: Request
+): Promise<Response> {
+  let body: unknown;
+
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json(
+      { error: "Invalid JSON" },
+      { status: 400 }
+    );
+  }
+
+  const parsed =
+    commentaryBatchSchema.safeParse(body);
+
+  if (!parsed.success) {
+    return Response.json(
+      { error: "Invalid commentary batch" },
+      { status: 400 }
+    );
+  }
+
+  const batch = parsed.data;
+
+  try {
+    const saved =
+      this.commentaryRepository
+        .saveBatch(batch);
+
+    if (saved) {
+      this.broadcast({
+        type: "commentary",
+        matchId: "demo",
+        entries: batch.entries,
+      });
+    }
+
+    return Response.json({
+      saved,
+      lastSequence: batch.lastSeq,
+    });
+  } catch (error) {
+  console.error({
+    event: "commentary_save_failed",
+    message:
+      error instanceof Error
+        ? error.message
+        : "Unknown error",
+  });
+
+  return Response.json(
+    {
+      error:
+        "Commentary batch conflicts with stored state",
+    },
+    { status: 409 }
+  );
+}
+}
+
+
+private getPendingCommentaryBatch(): Response {
+  const latest =
+    this.repository.getLatestSequence();
+
+  this.commentaryRecovery.initialize(latest);
+
+  const processed =
+    this.commentaryRepository
+      .getProcessedCommentarySequence();
+
+  const cutoff =
+    calculateRecoveryCutoff(
+      latest,
+      processed
+    );
+
+  if (cutoff > processed) {
+    this.commentaryRecovery
+      .advanceFallbackThrough(
+        cutoff,
+        latest
+      );
+  }
+
+  const deliveries =
+    this.commentaryRepository
+      .getPendingDeliveries();
+
+  if (deliveries.length === 0) {
+    return Response.json([]);
+  }
+
+  const oldestAge =
+    Date.now() - deliveries[0].timestamp;
+
+  const last =
+    deliveries[deliveries.length - 1];
+
+  const batchComplete =
+    last.seq % COMMENTARY_BATCH_SIZE === 0;
+
+  if (
+    !batchComplete &&
+    oldestAge < MAX_COMMENTARY_WAIT_MS &&
+    !last.inningsCompleted &&
+    !last.matchCompleted
+  ) {
+    return Response.json([]);
+  }
+
+  return Response.json(deliveries, {
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
 
   constructor(
     ctx: DurableObjectState,
@@ -79,19 +291,53 @@ export class MatchObject extends DurableObject<Env> {
     const sql = ctx.storage.sql;
 
     sql.exec(MATCH_SCHEMA);
+    sql.exec(PREDICTION_SCHEMA);
+    sql.exec(CHAT_SCHEMA);
+    sql.exec(SUMMARY_SCHEMA);
+    this.askService = new AskService(
+  new DurableObjectAIProvider(env.AI_MANAGER)
+);
+
+this.chatRepository = new ChatRepository(
+  sql,
+  callback =>
+    ctx.storage.transactionSync(callback)
+);
+
+this.moderationService = new ModerationService(
+  new DurableObjectAIProvider(env.AI_MANAGER)
+);
+
+this.predictionRepository =
+  new PredictionRepository(sql);
     sql.exec(REPLAY_BUDGET_SCHEMA);
+    this.summaryRepository =
+  new SummaryRepository(
+    sql,
+    callback =>
+      ctx.storage.transactionSync(callback)
+  );
 
     this.repository = new MatchRepository(
       sql,
       callback => ctx.storage.transactionSync(callback),
       CHECKPOINT_INTERVAL
     );
+    sql.exec(COMMENTARY_RECOVERY_SCHEMA);
+
+this.commentaryRecovery =
+  new CommentaryRecoveryRepository(
+    sql,
+    (callback) =>
+      ctx.storage.transactionSync(callback)
+  );
 
     this.commentaryRepository =
   new CommentaryRepository(
     sql,
     (callback) =>
-      ctx.storage.transactionSync(callback)
+      ctx.storage.transactionSync(callback),
+    this.commentaryRecovery
   );
   this.replayBudgetRepository =
   new ReplayBudgetRepository(
@@ -160,13 +406,56 @@ private simulateNextDelivery(): {
       )
     );
 
-  const storedEvent =
-    this.repository.persistDelivery(
-      event,
-      nextState
-    );
+  let settledPredictions = 0;
+
+const storedEvent =
+  this.repository.persistDelivery(
+    event,
+    nextState,
+    (persistedEvent) => {
+      const overCompleted =
+        persistedEvent.isLegal &&
+        persistedEvent.score.legalBalls %
+          nextState.config.ballsPerOver === 0;
+
+      if (
+        overCompleted ||
+        persistedEvent.inningsCompleted
+      ) {
+        settledPredictions =
+          this.predictionRepository.settleOver(
+            persistedEvent
+          );
+      }
+
+      if (persistedEvent.inningsCompleted) {
+        this.predictionRepository
+          .voidUnplayedOvers(persistedEvent);
+      }
+      if (event.inningsCompleted) {
+  const facts = buildSummaryFacts(
+    nextState,
+    event.innings
+  );
+
+  this.summaryRepository.enqueue(
+    facts,
+    event.timestamp
+  );
+}
+    }
+  );
 
   this.broadcast(storedEvent);
+  if (settledPredictions > 0) {
+  this.broadcast({
+    type: "leaderboard_updated",
+    matchId: storedEvent.matchId,
+    cycle: storedEvent.cycle,
+    innings: storedEvent.innings,
+    over: storedEvent.over,
+  });
+}
 
 return {
   event: storedEvent,
@@ -603,6 +892,485 @@ webSocketError(
   }
 }
 
+private async submitPrediction(
+  request: Request
+): Promise<Response> {
+  let body: unknown;
+
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json(
+      { error: "Invalid JSON" },
+      { status: 400 }
+    );
+  }
+
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("userId" in body) ||
+    typeof body.userId !== "string" ||
+    !("userName" in body) ||
+    typeof body.userName !== "string" ||
+    !("prediction" in body)
+  ) {
+    return Response.json(
+      { error: "Invalid prediction request" },
+      { status: 400 }
+    );
+  }
+
+  const parsed = predictionSchema.safeParse(
+    body.prediction
+  );
+
+  if (!parsed.success) {
+    return Response.json(
+      { error: "Invalid prediction data" },
+      { status: 400 }
+    );
+  }
+
+  const userId = body.userId;
+  const userName = body.userName;
+
+  try {
+    const prediction =
+      this.ctx.storage.transactionSync(() => {
+        const match = this.getOrCreateMatch();
+
+        return this.predictionRepository
+          .createPrediction(
+            match,
+            userId,
+            userName,
+            parsed.data
+          );
+      });
+
+    return Response.json(prediction, {
+      status: 201,
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    });
+
+  } catch (error) {
+    if (error instanceof PredictionError) {
+      return Response.json(
+        { error: error.message },
+        { status: error.status }
+      );
+    }
+
+    throw error;
+  }
+}
+
+private async submitChat(
+  request: Request
+): Promise<Response> {
+  let body: unknown;
+
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json(
+      { error: "Invalid JSON" },
+      { status: 400 }
+    );
+  }
+
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("userId" in body) ||
+    typeof body.userId !== "string" ||
+    !("userName" in body) ||
+    typeof body.userName !== "string" ||
+    !("role" in body) ||
+    (body.role !== "fan" &&
+      body.role !== "admin") ||
+    !("text" in body)
+  ) {
+    return Response.json(
+      { error: "Invalid chat request" },
+      { status: 400 }
+    );
+  }
+
+  const parsed = chatSchema.safeParse({
+    text: body.text,
+  });
+
+  if (!parsed.success) {
+    return Response.json(
+      { error: "Invalid chat message" },
+      { status: 400 }
+    );
+  }
+
+  const rateLimit =
+    this.chatRepository.consumeRateLimit(
+      body.userId
+    );
+
+  if (!rateLimit.allowed) {
+    return Response.json(
+      {
+        error: "Too many messages",
+        code: "CHAT_RATE_LIMITED",
+        retryAfter: rateLimit.retryAfter,
+      },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(
+            rateLimit.retryAfter
+          ),
+          "Cache-Control": "no-store",
+        },
+      }
+    );
+  }
+
+  const match = this.getOrCreateMatch();
+
+  const moderation =
+    await this.moderationService.moderate(
+      parsed.data.text
+    );
+
+  if (!moderation.allowed) {
+    if (moderation.reason === "abusive") {
+      return Response.json(
+        {
+          error: "Message violates chat guidelines",
+          code: "CHAT_ABUSIVE",
+        },
+        { status: 422 }
+      );
+    }
+
+    return Response.json(
+      {
+        error: "Chat moderation temporarily unavailable",
+        code: "MODERATION_UNAVAILABLE",
+      },
+      { status: 503 }
+    );
+  }
+
+  const message =
+    this.chatRepository.saveMessage({
+      matchId: match.id,
+      cycle: match.cycle,
+      userId: body.userId,
+      name: body.userName,
+      role: body.role,
+      text: parsed.data.text,
+    });
+
+  this.broadcast({
+    type: "chat",
+    matchId: match.id,
+    message,
+  });
+
+  return Response.json(message, {
+    status: 201,
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+private async answerQuestion(
+  request: Request
+): Promise<Response> {
+  let body: unknown;
+
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json(
+      { error: "Invalid JSON" },
+      { status: 400 }
+    );
+  }
+
+if (
+  typeof body !== "object" ||
+  body === null ||
+  !("userId" in body) ||
+  typeof body.userId !== "string" ||
+  !("question" in body)
+) {
+  return Response.json(
+    { error: "Invalid question request" },
+    { status: 400 }
+  );
+}
+
+const userId = body.userId;
+
+const parsed = askSchema.safeParse({
+  question: body.question,
+});
+  if (!parsed.success) {
+    return Response.json(
+      { error: "Invalid question" },
+      { status: 400 }
+    );
+  }
+  const rateLimit =
+  this.chatRepository.consumeRateLimit(
+    `ask:${userId}`
+  );
+
+if (!rateLimit.allowed) {
+  return Response.json(
+    {
+      error: "Too many questions",
+      code: "ASK_RATE_LIMITED",
+      retryAfter: rateLimit.retryAfter,
+    },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": String(
+          rateLimit.retryAfter
+        ),
+        "Cache-Control": "no-store",
+      },
+    }
+  );
+}
+
+  const match = this.getOrCreateMatch();
+
+  const deliveries =
+    this.repository.getLatestBalls(
+      MAX_ASK_RECENT_DELIVERIES
+    );
+
+  const context = buildAskContext(
+    match,
+    deliveries
+  );
+
+  const answer = await this.askService.answer(
+    parsed.data.question,
+    context
+  );
+
+  return Response.json(answer, {
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+private getPendingSummary(): Response {
+  const summary =
+    this.summaryRepository.getNextPending();
+
+  return Response.json(summary, {
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+private async completeSummary(
+  request: Request
+): Promise<Response> {
+  let body: unknown;
+
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json(
+      { error: "Invalid JSON" },
+      { status: 400 }
+    );
+  }
+
+  const parsed =
+    summaryCompletionSchema.safeParse(body);
+
+  if (!parsed.success) {
+    return Response.json(
+      { error: "Invalid summary completion" },
+      { status: 400 }
+    );
+  }
+
+  const data = parsed.data;
+
+  const existing =
+    this.summaryRepository.getSummary(
+      data.matchId,
+      data.cycle,
+      data.innings
+    );
+
+  if (!existing) {
+    return Response.json(
+      { error: "Summary job not found" },
+      { status: 404 }
+    );
+  }
+
+  if (existing.status !== "pending") {
+    return Response.json({
+      saved: false,
+      summary: existing,
+    });
+  }
+
+  // Verify all submitted highlights against
+  // the original persisted statistical facts.
+
+  const candidates =
+    buildSummaryCandidates(existing.facts);
+
+  const valid = data.highlights.every(
+    highlight =>
+      candidates.some(
+        candidate =>
+          candidate.category ===
+            highlight.category &&
+          candidate.text === highlight.text
+      )
+  );
+
+  if (!valid) {
+    return Response.json(
+      { error: "Unsupported summary facts" },
+      { status: 422 }
+    );
+  }
+
+  const categories = new Set(
+    data.highlights.map(
+      item => item.category
+    )
+  );
+
+  if (categories.size !== 3) {
+    return Response.json(
+      { error: "Repeated highlight categories" },
+      { status: 422 }
+    );
+  }
+
+  if (
+    existing.facts.result &&
+    !data.highlights.some(
+      item =>
+        item.category === "result" &&
+        item.text === existing.facts.result
+    )
+  ) {
+    return Response.json(
+      { error: "Missing final match result" },
+      { status: 422 }
+    );
+  }
+
+  const saved =
+    this.summaryRepository.complete(
+      data.matchId,
+      data.cycle,
+      data.innings,
+      data.highlights,
+      data.status,
+      data.model
+    );
+
+  const summary =
+    this.summaryRepository.getSummary(
+      data.matchId,
+      data.cycle,
+      data.innings
+    );
+
+  if (!summary) {
+    throw new Error(
+      "Completed summary missing"
+    );
+  }
+
+  if (saved) {
+    this.broadcast({
+      type: "innings_summary",
+      matchId: data.matchId,
+      summary,
+    });
+
+    console.log(JSON.stringify({
+      event: "innings_summary_completed",
+      matchId: data.matchId,
+      cycle: data.cycle,
+      innings: data.innings,
+      status: data.status,
+    }));
+  }
+
+  return Response.json(
+    { saved, summary },
+    {
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    }
+  );
+}
+
+private getSummaries(url: URL): Response {
+  const match = this.getOrCreateMatch();
+
+  const parsed =
+    summaryCycleSchema.safeParse(
+      url.searchParams.get("cycle") ??
+      String(match.cycle)
+    );
+
+  if (!parsed.success) {
+    return Response.json(
+      { error: "Invalid match cycle" },
+      { status: 400 }
+    );
+  }
+
+  const cycle = parsed.data;
+
+  if (cycle > match.cycle) {
+    return Response.json(
+      { error: "Match cycle not found" },
+      { status: 404 }
+    );
+  }
+
+  const summaries =
+    this.summaryRepository.getCycleSummaries(
+      match.id,
+      cycle
+    );
+
+  return Response.json(summaries, {
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+
+
+
+
 
   async fetch(
     request: Request
@@ -735,7 +1503,125 @@ if (
     scheduledAt,
   });
 }
+if (
+  request.method === "GET" &&
+  url.pathname === "/commentary/pending"
+) {
+  return this.getPendingCommentaryBatch();
+}
 
+if (
+  request.method === "POST" &&
+  url.pathname === "/commentary/save"
+) {
+  return this.saveCommentaryBatch(request);
+}
+if (
+  request.method === "GET" &&
+  url.pathname === "/commentary/batch"
+) {
+  const firstSeq = Number(
+    url.searchParams.get("firstSeq")
+  );
+
+  if (
+    !Number.isSafeInteger(firstSeq) ||
+    firstSeq < 1 ||
+    (firstSeq - 1) %
+      COMMENTARY_BATCH_SIZE !== 0
+  ) {
+    return Response.json(
+      { error: "Invalid batch sequence" },
+      { status: 400 }
+    );
+  }
+
+  const batch =
+    this.commentaryRepository
+      .getBatch(firstSeq);
+
+
+  if (!batch) {
+    return Response.json(
+      { error: "Batch not found" },
+      { status: 404 }
+    );
+  }
+
+  return Response.json(batch.entries);
+}
+
+
+if (
+  request.method === "POST" &&
+  url.pathname === "/predictions"
+) {
+  return this.submitPrediction(request);
+}
+
+if (
+  request.method === "GET" &&
+  url.pathname === "/leaderboard"
+) {
+  const leaderboard =
+    this.predictionRepository
+      .getLeaderboard(DEMO_MATCH_ID);
+
+  return Response.json(leaderboard, {
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+if (
+  request.method === "POST" &&
+  url.pathname === "/chat"
+) {
+  return this.submitChat(request);
+}
+
+if (
+  request.method === "GET" &&
+  url.pathname === "/chat"
+) {
+  const messages =
+    this.chatRepository.getRecentMessages(
+      DEMO_MATCH_ID
+    );
+
+  return Response.json(messages, {
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  });
+}
+if (
+  request.method === "POST" &&
+  url.pathname === "/ask"
+) {
+  return this.answerQuestion(request);
+}
+if (
+  request.method === "GET" &&
+  url.pathname === "/summary/pending"
+) {
+  return this.getPendingSummary();
+}
+
+if (
+  request.method === "POST" &&
+  url.pathname === "/summary/complete"
+) {
+  return this.completeSummary(request);
+}
+
+if (
+  request.method === "GET" &&
+  url.pathname === "/summaries"
+) {
+  return this.getSummaries(url);
+}
 
 
     return Response.json(

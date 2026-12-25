@@ -685,9 +685,10 @@ private saveMatch(
 }
 
   persistDelivery(
-    event: BallEvent,
-    nextState: MatchState
-  ): StoredBallEvent {
+  event: BallEvent,
+  nextState: MatchState,
+  afterPersist?: (event: BallEvent) => void
+): StoredBallEvent {
     assertInteger(event.seq, "sequence", 1);
 
     if (event.type !== "ball") {
@@ -806,7 +807,8 @@ private saveMatch(
      // Step 1: Always persist the delivery.
 
 this.insertBall(event);
-
+// Settle predictions within the same transaction.
+afterPersist?.(event);
 // Step 2: Save state at checkpoint boundaries.
 
 if (this.shouldSaveCheckpoint(event)) {

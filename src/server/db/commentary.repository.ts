@@ -17,6 +17,17 @@ import {
   toCommentaryBatchRecord,
   fromCommentaryBatchRecord,
 } from "./commentary.mapper";
+import {
+  CommentaryRecoveryRepository,
+} from "./commentary-recovery.repository";
+
+import {
+  extractCommentaryFacts,
+} from "../services/ai/commentary/commentary-facts";
+
+import {
+  generateFallbackCommentary,
+} from "../services/ai/commentary/commentary-fallback";
 
 import type {
   BallEventRecord,
@@ -29,9 +40,10 @@ import {
 
 export class CommentaryRepository {
   constructor(
-    private readonly sql: SqlStorage,
-    private readonly transaction: TransactionRunner
-  ) {}
+  private readonly sql: SqlStorage,
+  private readonly transaction: TransactionRunner,
+  private readonly recovery?: CommentaryRecoveryRepository
+) {}
 
   getLatestCommentarySequence(): number {
   const records = this.sql
@@ -48,16 +60,20 @@ export class CommentaryRepository {
   return records[0]?.last_seq ?? 0;
 }
 getNextCommentarySequence(): number {
-  const latest =
+  const latestSaved =
     this.getLatestCommentarySequence();
 
-  if (latest >= Number.MAX_SAFE_INTEGER) {
-    throw new Error(
-      "Commentary sequence limit exceeded"
-    );
-  }
+  const historicalCutoff =
+    this.recovery?.getState()
+      ?.fallbackThroughSequence ?? 0;
 
-  return latest + 1;
+  return Math.max(
+    latestSaved,
+    historicalCutoff
+  ) + 1;
+}
+getProcessedCommentarySequence(): number {
+  return this.getNextCommentarySequence() - 1;
 }
 
 getPendingDeliveries(): StoredBallEvent[] {
@@ -211,6 +227,7 @@ getCommentaryRange(
   return commentary;
 }
 
+
 enrichDeliveries(
   deliveries: readonly StoredBallEvent[]
 ): StoredBallEvent[] {
@@ -224,10 +241,14 @@ enrichDeliveries(
     );
   }
 
-  for (let i = 1; i < deliveries.length; i++) {
+  for (
+    let index = 1;
+    index < deliveries.length;
+    index++
+  ) {
     if (
-      deliveries[i].seq <=
-      deliveries[i - 1].seq
+      deliveries[index].seq <=
+      deliveries[index - 1].seq
     ) {
       throw new Error(
         "Deliveries must be in sequence order"
@@ -235,32 +256,68 @@ enrichDeliveries(
     }
   }
 
-  const firstSeq = deliveries[0].seq;
+  const firstSequence =
+    deliveries[0].seq;
 
-  const lastSeq =
+  const lastSequence =
     deliveries[deliveries.length - 1].seq;
 
   const commentary =
     this.getCommentaryRange(
-      firstSeq,
-      lastSeq
+      firstSequence,
+      lastSequence
     );
 
+  // Read the recovery watermark once
+  // for the entire delivery batch.
+  const historicalCutoff =
+    this.recovery?.getState()
+      ?.fallbackThroughSequence ?? 0;
+
   return deliveries.map((delivery) => {
-    const entry =
+    const saved =
       commentary.get(delivery.seq);
 
-    if (!entry) {
+    // Priority 1: Stored batch commentary.
+    if (saved) {
+      return {
+        ...delivery,
+        commentary: saved.text,
+        commentaryStatus: saved.status,
+      };
+    }
+
+    // Priority 2: Existing legacy commentary.
+    if (
+      delivery.commentaryStatus !==
+        "pending" &&
+      delivery.commentary
+    ) {
       return { ...delivery };
     }
 
-    return {
-      ...delivery,
-      commentary: entry.text,
-      commentaryStatus: entry.status,
-    };
+    // Priority 3: Historical fallback.
+    if (
+      delivery.seq <= historicalCutoff
+    ) {
+      const facts =
+        extractCommentaryFacts(delivery);
+
+      const fallback =
+        generateFallbackCommentary(facts);
+
+      return {
+        ...delivery,
+        commentary: fallback.text,
+        commentaryStatus: "fallback",
+      };
+    }
+
+    // Priority 4: Await live AI processing.
+    return { ...delivery };
   });
 }
+
 
 
 
@@ -274,7 +331,7 @@ enrichDeliveries(
       const existing =
         this.getBatch(validated.firstSeq);
         const latest =
-  this.getLatestCommentarySequence();
+  this.getProcessedCommentarySequence();
 
 if (
   !existing &&

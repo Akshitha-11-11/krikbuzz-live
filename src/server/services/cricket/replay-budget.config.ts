@@ -10,8 +10,7 @@ export const MAX_REPLAY_PAGE_SIZE = 1000;
 export const DEFAULT_REPLAY_PAGE_SIZE = 500;
 
 export const UTC_DAY_MS = 86_400_000;
-export const MIN_REPLAY_RESERVATION = 200;
-
+export const MIN_REPLAY_RESERVATION = 1000;
 export function getUtcDayStart(
   now: number = Date.now()
 ): number {

@@ -735,21 +735,177 @@ A final staged-file security audit is required before the Day 2 commit.
 
 ## 18. Remaining Development Log
 
-### Day 3 — Fan Engagement and AI
 
-Planned:
+### Day 3 — December 25–26, 2026
 
-- Fan prediction submission.
-- Prediction locking and settlement.
-- Leaderboard calculation.
-- Live chat.
-- Chat rate limiting.
-- AI-assisted chat moderation.
-- Asynchronous ball commentary generation.
-- Commentary backlog management.
-- Grounded cricket question answering.
-- Innings summaries.
-- AI resource monitoring.
+#### Development Objective
+
+Complete the AI and fan engagement backend while
+preserving continuous simulation, durable persistence,
+real-time delivery performance and the free-tier
+deployment objective.
+
+#### AI-Assisted Implementation
+
+ChatGPT assisted with:
+
+- AI provider abstraction and response normalization.
+- Commentary prompts, parsing and factual validation.
+- Constrained commentary alternative selection.
+- Durable AI budget reservation and reconciliation.
+- Background commentary and summary processing.
+- Historical commentary recovery.
+- Prediction database design and scoring.
+- Atomic prediction settlement.
+- Leaderboard aggregation.
+- Chat validation and moderation.
+- Sliding-window rate limiting.
+- Grounded Q&A candidate construction.
+- Named-player and historical innings filtering.
+- Strike rate and economy calculations.
+- Innings summary candidate selection.
+- Automated tests and integration scripts.
+- Production deployment preparation.
+- Documentation and architecture explanations.
+
+#### Developer Involvement
+
+The developer reviewed the proposed implementation,
+applied changes to the project, executed tests,
+inspected logs and deployed the Worker.
+
+The developer explicitly required preservation of
+feature quality and functionality despite schedule
+pressure.
+
+Implementation was performed incrementally with
+verification after each major component.
+
+#### Architectural Decisions
+
+1. Keep AI inference outside the critical scoring path.
+2. Use constrained factual selection for commentary,
+   Q&A and summaries.
+3. Reserve and reconcile AI usage durably.
+4. Apply separate daily budgets to AI tasks.
+5. Recover from historical commentary backlog without
+   regenerating the complete production history.
+6. Settle predictions atomically with delivery persistence.
+7. Moderate chat before persistence and broadcasting.
+8. Use deterministic fallback for commentary and summaries.
+9. Fail closed when chat moderation is unavailable.
+10. Preserve existing production state through an
+    additive Durable Object migration.
+
+#### Debugging and Corrections
+
+**Commentary generation validation**
+
+The unrestricted generation benchmark produced no
+accepted lines under the strict validator.
+
+The constrained selection approach returned eight
+accepted lines from eight deliveries.
+
+The original raw output was not retained, so the
+exact reason for every rejection is not established.
+
+**Q&A relevance**
+
+Initial filtering did not adequately support some
+named-player and historical innings questions.
+
+The relevance filter was extended and tested with
+explicit player statistics, innings scores and
+last-over questions.
+
+**Summary WebSocket verification**
+
+An initial summary WebSocket test disconnected
+before completion.
+
+The exact cause was not established.
+
+A subsequent run completed successfully, receiving
+a persisted AI-generated summary with three highlights.
+
+**Integration environment configuration**
+
+Three integration scripts initially contained hardcoded
+localhost URLs.
+
+Passing a production environment variable did not
+change their actual destination.
+
+The scripts were corrected to accept BASE_URL,
+including deriving the WebSocket URL for chat.
+
+Production tests were then executed using the explicit
+production endpoint.
+
+**Terminal output truncation**
+
+A truncated AI usage log appeared to contain an
+abnormally large neuron value.
+
+The developer confirmed that the displayed value
+was approximately 0.6 neurons.
+
+No AI budget code change was made based on the
+truncated output.
+
+**Repository cleanup**
+
+Accidental root-level files and temporary local
+inspection data were identified.
+
+Temporary JSON files were added to Git ignore rules.
+
+#### Verification Evidence
+
+- 64 automated test files.
+- 2,056 automated tests passed.
+- TypeScript compilation passed.
+- Local prediction integration: 8/8.
+- Production Q&A integration: 10/10.
+- Production chat integration: 12/12.
+- Local admin authorization: 6/6.
+- Local summary WebSocket verification: 5/5.
+- Production WebSocket catch-up: 7/7.
+- Production REST streaming: 9/9.
+
+Production deployment preserved the existing match
+cycle and sequence continuity.
+
+The production load test connected 50 clients and
+delivered all 500 expected messages.
+
+Maximum observed latency was 346 milliseconds,
+with zero sequence errors or duplicate messages.
+
+#### AI Limitations and Human Review
+
+AI-generated code and explanations were not treated
+as independently verified evidence.
+
+The developer executed the reported tests and
+reviewed actual runtime results.
+
+Mocked AI tests verify application behavior under
+controlled provider responses. They do not establish
+real-model accuracy.
+
+Constrained AI selection reduces fabricated statistical
+claims but does not eliminate semantic selection errors.
+
+Free-tier sustainability estimates remain provisional.
+
+The 100,000-client scaling design is proposed and
+has not been deployed or validated at that scale.
+
+Frontend integration and final challenge acceptance
+remain outstanding.
+
 
 ### Day 4 — Frontend and User Experience
 

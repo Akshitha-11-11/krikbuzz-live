@@ -21,46 +21,40 @@ The architecture prioritizes:
 
 The current deployment supports one continuously cycling demo match. The proposed large-scale architecture extends this design to multiple matches and distributed connection gateways.
 
-## 2. Current Architecture — Day 2
+## 2. Current Architecture — Day 3
 
 The following diagram represents the implemented backend.
 
+
 ```mermaid
 flowchart TD
-    Client[API Consumers and WebSocket Clients]
-    Worker[Cloudflare Worker - Hono]
-    Validation[Zod Validation]
-    Auth[JWT and Role Middleware]
-    Users[User Durable Object]
-    UserDB[(User SQLite)]
-    Match[Match Durable Object]
-    Engine[Cricket Simulation Engine]
-    Scoring[Cricket Scoring Engine]
+    Client[REST and WebSocket Clients]
+    Worker[Cloudflare Worker - Hono API]
+    Auth[Authentication and Authorization]
+    Match[MatchObject]
+    Users[UserObject]
+    AI[AIObject]
     MatchDB[(Match SQLite)]
-    Alarm[Durable Object Alarm]
-    Cron[Cron Watchdog]
-    Replay[Replay and Quota Management]
-    WS[Hibernatable WebSockets]
+    UserDB[(User SQLite)]
+    AIDB[(AI Budget SQLite)]
+    Model[Workers AI - Granite]
+    Cron[Scheduled Watchdog]
 
-    Client -->|HTTPS REST| Worker
-    Client <-->|WebSocket| Worker
-    Worker --> Validation
+    Client --> Worker
     Worker --> Auth
-    Worker --> Users
-    Users --> UserDB
+    Auth --> Users
     Worker --> Match
-    Cron --> Match
-    Alarm --> Match
-    Match --> Engine
-    Engine --> Scoring
-    Scoring --> Match
+    Users --> UserDB
     Match --> MatchDB
-    Match --> Replay
-    Replay --> MatchDB
-    Match --> WS
-    WS --> Client
-    Match -->|Schedule next delivery| Alarm
+    Match --> AI
+    AI --> AIDB
+    AI --> Model
+    AI -->|Commentary and summary jobs| Match
+    Match -->|WebSocket events| Client
+    Cron --> Match
+    Cron --> AI
 ```
+
 
 ### Implemented Components
 
@@ -442,20 +436,28 @@ The repository supports partial batch extension and rejects inconsistent replace
 
 Production AI generation remains pending.
 
-### Planned Fan Engagement Entities
 
-The following logical entities will be introduced during subsequent implementation:
+### Implemented Fan Engagement Entities
 
-```mermaid
-erDiagram
-    USERS ||--o{ PREDICTIONS : submits
-    MATCH_CYCLES ||--o{ PREDICTIONS : receives
-    USERS ||--o{ CHAT_MESSAGES : sends
-    USERS ||--o{ LEADERBOARD_ENTRIES : earns
-    MATCH_CYCLES ||--o{ LEADERBOARD_ENTRIES : groups
-```
+| Table | Owner | Responsibility |
+|---|---|---|
+| predictions | MatchObject | Prediction submission and settlement |
+| chat_messages | MatchObject | Accepted chat history |
+| chat_rate_limits | MatchObject | Rolling-window request timestamps |
+| innings_summaries | MatchObject | Durable summary jobs and results |
+| commentary_recovery | MatchObject | Historical fallback and recovery cursor |
+| ai_daily_usage | AIObject | Per-task daily AI usage accounting |
+| ai_reservations | AIObject | Inference reservations and reconciliation |
 
-User and match records reside in separate Durable Objects. Cross-object relationships must be enforced through application logic rather than cross-database foreign keys.
+Prediction uniqueness is enforced by the combination
+of match ID, cycle, innings, over and user ID.
+
+Summary uniqueness is enforced by match ID, cycle
+and innings.
+
+AI accounting uses integer micro-neuron units to
+avoid floating-point accumulation errors.
+
 
 ## 10. Cricket Simulation Engine
 
@@ -776,121 +778,283 @@ It is an estimated application-level budget rather than an exact representation 
 
 A limitation is that replay requests can exhaust shared capacity for other clients. Extremely large histories may exceed the entire daily replay budget.
 
-## 13. Planned Prediction and Fan Engagement Architecture
+
+## 13. Prediction and Fan Engagement Architecture
 
 ### Prediction Engine
 
-Fans will predict the total runs scored during an upcoming over.
+Prediction submission is restricted to authenticated fans.
 
-Prediction buckets:
+The authoritative MatchObject validates the requested
+cycle, innings, over and prediction bucket against
+persisted match state.
 
-| Bucket | Runs |
-|---|---|
-| 0-5 | Zero to five |
-| 6-10 | Six to ten |
-| 11+ | Eleven or more |
+The first delivery locks an over, including wides
+and no-balls.
 
-Planned rules:
+Database uniqueness prevents duplicate submissions.
 
-- One prediction per fan, match cycle, innings and over.
-- Predictions lock when the over begins.
-- Correct predictions earn 10 points.
-- Adjacent buckets earn 3 points.
-- Other predictions earn zero points.
-
-Prediction acceptance must be coordinated with authoritative match state.
-
-Settlement must be idempotent to prevent duplicate point awards.
-
-The leaderboard will reflect settled prediction scores.
-
-The handling of incomplete final overs must be explicitly defined and tested during implementation.
-
-### Chat
-
-The planned chat architecture includes:
-
-- Authenticated message submission.
-- Input validation.
-- Per-user rate limiting.
-- AI-assisted abuse detection.
-- Persistent accepted messages.
-- Real-time distribution.
-
-The target chat rate limit is five messages per ten seconds.
-
-Abusive messages should be rejected with HTTP 422.
-
-Moderation must not delay cricket delivery generation.
-
-## 14. AI Architecture
-
-Workers AI is the intended primary inference service.
-
-### Implemented Infrastructure
-
-- Workers AI binding.
-- Commentary batch schema.
-- Commentary validation.
-- Commentary persistence repository.
-- Historical commentary enrichment.
-- Pending, ready and fallback commentary states.
-
-### Planned AI Responsibilities
-
-| Feature | Purpose |
-|---|---|
-| Ball commentary | One factual line for each delivery |
-| Chat moderation | Detect abusive messages |
-| Cricket assistant | Answer questions grounded in stored match data |
-| Innings summaries | Generate summaries and three highlights |
-
-### Proposed Commentary Pipeline
+Prediction settlement occurs within the same storage
+transaction as delivery persistence.
 
 ```mermaid
 flowchart TD
-    A[Persisted ball events]
-    B[Bounded commentary batch]
-    C[Workers AI inference]
-    D{Output valid and factual?}
-    E[Store generated commentary]
-    F[Generate factual fallback]
-    G[Persist commentary batch]
-    H[Expose commentary to clients]
-
-    A --> B
-    B --> C
-    C --> D
-    D -->|Yes| E
-    D -->|No| F
-    E --> G
+    A[Delivery generated] --> B[Apply cricket rules]
+    B --> C[Begin storage transaction]
+    C --> D[Persist ball event]
+    D --> E{Over or innings completed?}
+    E -->|Yes| F[Settle predictions]
+    E -->|No| G[Save checkpoint when required]
     F --> G
-    G --> H
+    G --> H[Commit transaction]
+    H --> I[Broadcast ball]
+    I --> J[Broadcast leaderboard update when required]
 ```
 
-AI inference must execute asynchronously relative to the delivery simulation.
+Settlement includes all runs and extras recorded
+for the relevant over.
 
-A model failure must not prevent score updates.
+Future overs that are not played are marked void.
 
-The commentary storage configuration supports batches of up to eight deliveries.
+The leaderboard aggregates settled predictions across
+match cycles.
 
-The final inference scheduling, timeout, retry and backlog-handling policies will be implemented and verified on Day 3.
+### Chat Architecture
 
-Batching introduces a potential commentary delay. Immediate live scoring must remain available even when commentary is pending.
+The chat pipeline performs:
+
+1. Authentication and user profile resolution.
+2. Input validation.
+3. Sliding-window rate-limit enforcement.
+4. AI moderation.
+5. Message persistence.
+6. WebSocket broadcasting.
+
+Rejected or abusive messages are not persisted as
+accepted chat messages.
+
+Rate limiting occurs before inference to protect
+the AI resource budget.
+
+The moderation pipeline fails closed if a reliable
+classification cannot be obtained.
+
+### Grounded Match Q&A
+
+The Q&A pipeline constructs a consistent match
+snapshot containing:
+
+- Match cycle and sequence.
+- Current and historical innings scores.
+- Batting and bowling statistics.
+- Recent deliveries.
+- Match result.
+
+Deterministic functions calculate statistics and
+construct factual answer candidates.
+
+A relevance filter narrows the candidate set.
+
+Workers AI selects a candidate identifier or UNKNOWN.
+
+The server validates the identifier and returns the
+canonical answer associated with that candidate.
+
+The model cannot directly supply arbitrary statistical
+prose as the API answer.
+
+A valid candidate can still be semantically irrelevant
+if the relevance filter or model selection is incorrect.
+
+The response includes snapshot metadata so clients
+can identify the state on which the answer was based.
+
+A separate rate-limit namespace protects Q&A requests.
+
+
+## 14. AI Architecture
+
+### Provider Abstraction
+
+The AI implementation separates task-specific services
+from the underlying inference provider.
+
+Main components:
+
+- AIProvider interface.
+- CloudflareAIProvider.
+- BudgetedAIProvider.
+- DurableObjectAIProvider.
+- AIObject.
+- CommentaryService.
+- ModerationService.
+- AskService.
+- SummaryService.
+
+The deployed provider uses Workers AI with Granite
+4.0 H Micro.
+
+Alternative models were evaluated during development,
+but automatic cross-model failover is not implemented.
+
+### Asynchronous Commentary
+
+The cricket simulation does not wait for AI inference.
+
+Ball events are persisted and broadcast independently
+of commentary generation.
+
+```mermaid
+flowchart TD
+    A[Match alarm] --> B[Generate delivery]
+    B --> C[Persist authoritative event]
+    C --> D[Broadcast ball immediately]
+    C --> E[Pending commentary]
+    F[AIObject alarm] --> E
+    E --> G[Extract factual delivery data]
+    G --> H[Construct factual alternatives]
+    H --> I[Reserve AI budget]
+    I --> J[Model selects alternatives]
+    J --> K[Validate selections]
+    K --> L[Persist commentary batch]
+    L --> M[Broadcast commentary update]
+```
+
+Commentary is processed in batches of up to eight
+deliveries.
+
+The normal background scheduling interval is
+22,400 milliseconds.
+
+Partial batches can be processed when sufficiently
+old or when an innings completes.
+
+Each delivery receives a factual commentary line.
+
+The deployed implementation uses AI selection among
+server-generated alternatives. This reduces hallucination
+risk and resource consumption.
+
+Invalid model output or unavailable inference triggers
+deterministic factual fallback.
+
+### Commentary Recovery
+
+Existing production history is not submitted to AI
+for complete historical regeneration.
+
+A durable recovery cursor identifies older deliveries
+that should use deterministic historical fallback.
+
+Excessive backlog can be skipped through this cursor,
+allowing the processor to recover toward recent events.
+
+This prevents historical catch-up from consuming the
+entire daily inference budget.
+
+### AI Budget Management
+
+The application maintains a daily budget of 8,000
+neurons against the configured 10,000-neuron provider
+allowance.
+
+| Task | Daily application budget |
+|---|---:|
+| Commentary | 4,000 neurons |
+| Moderation | 1,500 neurons |
+| Match Q&A | 2,000 neurons |
+| Innings summaries | 500 neurons |
+| Total | 8,000 neurons |
+
+The remaining 2,000 neurons are treated as a safety
+reserve.
+
+Before inference, the AIObject atomically reserves
+an estimated task allowance.
+
+After inference, the reservation is reconciled against
+reported usage.
+
+Unknown usage is conservatively charged at the
+reserved amount.
+
+Reservations and usage records are stored durably.
+
+Daily accounting uses UTC day boundaries.
+
+The application budget is an internal protection
+mechanism, not a guarantee of provider quota availability.
+
+### Innings Summary Pipeline
+
+An innings-ending delivery creates a summary job
+within the match persistence transaction.
+
+The job contains a factual snapshot of the completed
+innings.
+
+The AIObject processes pending jobs independently
+of live scoring.
+
+Summary candidates are constructed from:
+
+- Final score and run rate.
+- Leading batting performances.
+- Bowling performances.
+- Boundaries and milestones.
+- Chase target or final match result.
+
+The model selects three candidate identifiers.
+
+The server validates candidate membership, category
+diversity and final-result requirements.
+
+Completed summaries are persisted and broadcast
+to connected clients.
+
+Invalid output or inference failure produces three
+deterministically selected factual highlights.
+
+Summary completion is idempotent. Background inference
+itself is not guaranteed to execute exactly once.
+
+### Failure Isolation
+
+| Failure | Application behavior |
+|---|---|
+| Commentary inference unavailable | Factual fallback |
+| Invalid commentary selection | Factual fallback |
+| Summary inference unavailable | Factual fallback |
+| Invalid summary selection | Factual fallback |
+| Moderation unavailable | Reject chat with HTTP 503 |
+| Q&A inference unavailable | Limited fallback or unavailable response |
+| AI budget exhausted | Task-specific fallback behavior |
+
+The AI provider is not part of the critical live
+delivery persistence and broadcast path.
 
 ### Model Evaluation
 
-Day 0 experiments evaluated Gemma and IBM Granite models.
+An eight-delivery benchmark compared unrestricted
+generation against constrained alternative selection.
 
-The IBM Granite model was selected as the initial candidate because preliminary tests showed lower inference consumption.
+| Metric | Generation | Selection |
+|---|---:|---:|
+| Duration | 3,661 ms | 1,199 ms |
+| Accepted lines | 0/8 | 8/8 |
+| Neurons | 1.7144 | 0.9001 |
 
-These experiments do not establish production factual accuracy or sustained quota feasibility.
+The unrestricted generation output failed the strict
+acceptance validator. The raw output was not retained,
+so the rejection cannot be attributed specifically
+to hallucination.
 
-Generated content must be validated against stored match facts.
+Selection was chosen for predictable factual output
+and lower observed resource consumption.
 
-The cricket assistant must refuse unsupported questions instead of inventing match information.
+These are limited benchmark observations, not
+statistically representative provider guarantees.
 
-Fallback commentary must be distinguished from AI-generated content.
 
 ## 15. Scalability Strategy — 100,000 Concurrent Users
 
@@ -1469,6 +1633,39 @@ https://developers.cloudflare.com/durable-objects/platform/limits/
 The current implementation does not automatically increase paid capacity when quotas are exhausted.
 
 A longer production observation period and additional AI quota testing remain necessary.
+
+
+### Day 3 Resource Estimate
+
+At a nominal 2.8-second delivery interval:
+
+- Approximately 30,857 deliveries per day.
+- Approximately 3,857 full commentary batches per day.
+
+The revised conservative logical-write estimate is
+approximately 88,148 writes per day, including simulation,
+alarms, checkpoints, commentary, AI accounting and
+replay reservations.
+
+Against the assumed 100,000 daily write allowance,
+the estimated headroom is approximately 11,852 writes.
+
+This estimate does not fully account for secondary
+index amplification, interactive traffic, retries,
+partial batches or all platform accounting behavior.
+
+The replay reservation minimum was increased to
+1,000 estimated rows to reduce repeated reservation
+write overhead.
+
+AI accounting tables use WITHOUT ROWID in their
+new schema to reduce unnecessary index duplication.
+
+Full-day production monitoring is required to validate
+these assumptions.
+
+No guarantee of uninterrupted free-tier operation
+is made.
 
 ## 19. Architectural Trade-offs
 

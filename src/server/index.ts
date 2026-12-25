@@ -8,6 +8,7 @@ import { DEMO_MATCH_ID } from "./services/cricket/constants";
 
 export { UserObject } from "./objects/UserObject";
 export { MatchObject } from "./objects/MatchObject";
+export { AIObject } from "./objects/AIObject";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -39,6 +40,8 @@ app.onError((error, c) => {
 });
 
 
+
+
 export default {
   fetch: app.fetch,
 
@@ -47,6 +50,8 @@ export default {
     env: Env,
     ctx: ExecutionContext
   ): Promise<void> {
+
+    // Match simulation watchdog
     try {
       const id =
         env.MATCH.idFromName(DEMO_MATCH_ID);
@@ -55,9 +60,7 @@ export default {
 
       const response = await stub.fetch(
         "https://match.internal/ensure-alarm",
-        {
-          method: "POST",
-        }
+        { method: "POST" }
       );
 
       if (!response.ok) {
@@ -68,25 +71,54 @@ export default {
 
       const result = await response.json();
 
-      console.log(
-        JSON.stringify({
-          event: "watchdog_check",
-          scheduledTime: controller.scheduledTime,
-          result,
-        })
-      );
+      console.log(JSON.stringify({
+        event: "watchdog_check",
+        scheduledTime: controller.scheduledTime,
+        result,
+      }));
+
     } catch (error) {
-      console.error(
-        JSON.stringify({
-          event: "watchdog_error",
-          error:
-            error instanceof Error
-              ? error.name
-              : "UnknownError",
-        })
+      console.error(JSON.stringify({
+        event: "watchdog_error",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unknown error",
+      }));
+    }
+
+    // Independent AI commentary watchdog
+    try {
+      const aiManager = env.AI_MANAGER.get(
+        env.AI_MANAGER.idFromName(
+          "global-ai-manager"
+        )
       );
 
-      throw error;
+      const response = await aiManager.fetch(
+        "https://ai.internal/ensure-alarm",
+        { method: "POST" }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          `AI watchdog failed: ${response.status}`
+        );
+      }
+
+      console.log(JSON.stringify({
+        event: "ai_watchdog_check",
+        status: response.status,
+      }));
+
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: "ai_watchdog_error",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unknown error",
+      }));
     }
   },
 } satisfies ExportedHandler<Env>;
