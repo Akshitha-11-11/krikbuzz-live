@@ -794,7 +794,7 @@ The endpoint supports:
 
 - Ordered replay after a sequence cursor.
 - Optional pagination up to 1,000 deliveries.
-- Streaming JSON array responses.
+- Streaming JSON object responses containing a balls array.
 - Incremental response reading.
 - Replay metadata headers.
 

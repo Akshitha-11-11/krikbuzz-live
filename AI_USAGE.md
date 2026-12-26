@@ -1056,3 +1056,29 @@ The documented 100,000-client architecture is a proposed design rather than a cl
 Remaining verification areas include comprehensive browser automation, sustained resource monitoring and production background notification delivery.
 
 AI assistance accelerated implementation and documentation, while correctness claims are grounded in the recorded test results and developer verification.
+### Final API Contract Review
+
+The final submission checklist was compared directly
+against the original challenge brief.
+
+This review identified a response-format mismatch:
+the public replay endpoint returned a JSON array,
+whereas the required contract specified an object
+containing a balls array.
+
+The public response wrapper was corrected without
+changing internal storage, match simulation or
+WebSocket event formats.
+
+Verification:
+
+- Eight new automated response-wrapper tests passed.
+- Full regression suite: 2,084 tests across 66 files.
+- Local REST streaming integration: 9/9.
+- Local WebSocket catch-up integration: 7/7.
+- Required response structure verified in production.
+- Streaming and cancellation behavior preserved.
+
+This illustrates the importance of verifying the
+external API contract independently of internal
+implementation correctness.

@@ -277,7 +277,14 @@ async function main() {
 
       assert.equal(response.status, 200);
 
-      const balls = await response.json();
+      const body = await response.json();
+
+assert.ok(
+  Array.isArray(body.balls),
+  "Expected public ball history response"
+);
+
+const balls = body.balls;
 
       assert.ok(balls.length > 500);
 

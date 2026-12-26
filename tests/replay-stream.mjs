@@ -31,7 +31,14 @@ async function getReplay(since) {
 
   assert.equal(response.status, 200);
 
-  return response.json();
+  const body = await response.json();
+
+  assert.ok(
+    Array.isArray(body.balls),
+    "Expected public response to contain a balls array"
+  );
+
+  return body.balls;
 }
 
 function assertContinuity(balls, since) {
@@ -48,7 +55,7 @@ async function main() {
 
   console.log("Initial match sequence:", match.sequence);
 
-  await test("Returns valid JSON array", async () => {
+  await test("Returns a valid balls response object", async () => {
     const balls = await getReplay(
       Math.max(0, match.sequence - 10)
     );
@@ -193,7 +200,11 @@ async function main() {
 
     json += decoder.decode();
 
-    const balls = JSON.parse(json);
+    const body = JSON.parse(json);
+
+assert.ok(Array.isArray(body.balls));
+
+const balls = body.balls;
 
     assert.ok(balls.length > 1000);
 

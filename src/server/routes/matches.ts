@@ -17,6 +17,9 @@ import {
 
 import { bodyLimit } from "hono/body-limit";
 import { askSchema } from "../validation/ask.schema";
+import {
+  wrapBallHistoryResponse,
+} from "../services/cricket/replay-response";
 
 import {
   predictionSchema,
@@ -142,7 +145,11 @@ matches.get("/:id/balls", async (c) => {
     );
   }
 
-  return stub.fetch(url.toString());
+  const response = await stub.fetch(
+  url.toString()
+);
+
+return wrapBallHistoryResponse(response);
 });
 
 matches.post(

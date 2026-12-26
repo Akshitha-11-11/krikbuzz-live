@@ -103,7 +103,7 @@ const replay = await request(
 
 assert.equal(replay.status, 200);
 
-const ball = replay.body[0];
+const ball = replay.body.balls[0];
 
 assert.equal(
   ball.seq,

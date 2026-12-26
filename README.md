@@ -9,7 +9,7 @@ Built as part of a five-day development challenge, with an emphasis on real-time
 ![Cloudflare](https://img.shields.io/badge/Cloudflare-Workers-F38020)
 ![SQLite](https://img.shields.io/badge/SQLite-Persistence-003B57)
 ![WebSocket](https://img.shields.io/badge/WebSocket-Real--Time-555555)
-![Tests](https://img.shields.io/badge/Tests-2076%20Passed-228B22)
+![Tests](https://img.shields.io/badge/Tests-2084%20Passed-228B22)
 ![Development](https://img.shields.io/badge/Development-Final%20Review-blue)
 
 ---
@@ -66,9 +66,9 @@ The deployed application operates independently of the developer's local machine
 
 | Metric | Verified Result |
 |---|---:|
-| Automated tests passed | **2,076** |
-| Automated test files | **65** |
-| Automated test duration | **10.46 seconds** |
+| Automated tests passed | **2,084** |
+| Automated test files | **66** |
+| Automated test duration | **15.81 seconds** |
 | Production concurrent WebSocket clients | **50** |
 | Expected live messages | **500** |
 | Received live messages | **500** |
@@ -539,6 +539,15 @@ npm ci
 
 ### Environment Configuration
 
+The repository includes `.env.example` as the general
+environment-variable reference and `.dev.vars.example`
+for Cloudflare Wrangler local development.
+
+Copy `.dev.vars.example` to `.dev.vars` and replace the
+placeholder values with locally generated secrets.
+
+Never commit the actual `.dev.vars` or `.env` files.
+
 Copy the example environment file:
 
 ```bash
@@ -761,6 +770,33 @@ Returns the current match state, including:
 `GET /api/matches/demo/balls?since=100`
 
 Returns stored deliveries with sequence numbers greater than 100, ordered by sequence.
+
+The public endpoint returns a JSON object containing the
+`balls` array, as required by the challenge contract.
+
+Example response (abridged):
+
+```json
+{
+  "balls": [
+    {
+      "type": "ball",
+      "seq": 101
+    }
+  ]
+}
+```
+
+An empty replay returns:
+
+```json
+{
+  "balls": []
+}
+```
+
+The JSON object is streamed incrementally without buffering
+the complete delivery history on the server.
 
 The default response includes all available deliveries after the supplied cursor, subject to replay quota protection.
 
@@ -2102,6 +2138,29 @@ The public application can be explored without signing in. Authentication is req
 
 Production administrator credentials must be shared privately through an authorized evaluation channel if required.
 
+### Fan Access
+
+Evaluators can create a fan account directly through
+the Sign Up interface and subsequently sign in with
+the same credentials.
+
+No administrator approval is required for normal
+fan registration.
+
+Public match information, live scores and commentary
+can be viewed without authentication.
+
+### Administrator Access
+
+Administrator accounts are provisioned separately
+and protected by server-side role enforcement.
+
+Production administrator credentials are not published
+in the repository.
+
+Administrator evaluation access can be provided
+through a private authorized channel if required
+
 ---
 
 ## Known Limitations
@@ -2186,3 +2245,24 @@ Krikbuzz Live prioritizes:
 The backend is implemented and deployed.
 
 Frontend integration, additional user experience features and final submission verification are the next development milestones.
+## Final Contract Compatibility Verification
+
+The public ball history endpoint was updated to return the
+required object containing a balls array while preserving
+incremental streaming and cancellation.
+
+| Verification | Result |
+|---|---:|
+| Automated tests | 2,084/2,084 |
+| Automated test files | 66/66 |
+| Test duration | 15.81 seconds |
+| API response wrapper tests | 8/8 |
+| Local REST streaming integration | 9/9 |
+| Local WebSocket catch-up integration | 7/7 |
+| Production ball history response | HTTP 200 |
+| Required balls array | Verified |
+| Historical replay continuity | Verified |
+
+The change affects the public REST response format only.
+The cricket engine, persisted events and WebSocket message
+protocol remain unchanged.

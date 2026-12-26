@@ -1,4 +1,3 @@
-
 import { apiRequest } from "./api";
 
 import type {
@@ -7,6 +6,10 @@ import type {
 } from "@/types/cricket";
 
 export const DEMO_MATCH_ID = "demo";
+
+interface BallHistoryResponse {
+  balls: StoredBallEvent[];
+}
 
 export function getMatches(
   signal?: AbortSignal
@@ -27,7 +30,7 @@ export function getMatch(
   );
 }
 
-export function getBalls(
+export async function getBalls(
   matchId: string,
   since: number,
   limit = 100,
@@ -53,10 +56,27 @@ export function getBalls(
     limit: String(limit)
   });
 
-  return apiRequest<StoredBallEvent[]>(
+  const response = await apiRequest<
+    BallHistoryResponse | StoredBallEvent[]
+  >(
     `/api/matches/${encodeURIComponent(matchId)}/balls?${query}`,
     { signal }
   );
+
+  // Support the previous response format during
+  // deployment transitions.
+
+  if (Array.isArray(response)) {
+    return response;
+  }
+
+  if (!Array.isArray(response.balls)) {
+    throw new Error(
+      "Invalid ball history response"
+    );
+  }
+
+  return response.balls;
 }
 
 export function simulateDelivery(

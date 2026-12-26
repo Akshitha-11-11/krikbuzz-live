@@ -102,7 +102,7 @@ try {
 
   assert.equal(replay.status, 200);
 
-  const balls = await replay.json();
+  const { balls } = await replay.json();
 
   assert.deepEqual(balls[0], event);
 
