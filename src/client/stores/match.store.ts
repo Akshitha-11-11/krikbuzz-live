@@ -35,7 +35,7 @@ interface MatchStore {
   applyCommentary: (
     entries: CommentaryEntry[]
   ) => void;
-  
+
 
   setLoading: (loading: boolean) => void;
 

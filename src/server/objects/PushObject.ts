@@ -262,7 +262,7 @@ export class PushObject extends DurableObject<Env> {
     subscriptions: 0
   });
 }
-      
+
 
       const window = await this.getWindow();
 
