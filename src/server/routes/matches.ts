@@ -499,6 +499,39 @@ matches.get(
     return stub.fetch(url.toString());
   }
 );
+matches.get(
+  "/:id/predictions/me",
+
+  requireAuth,
+
+  async (c) => {
+    const parsed = matchIdSchema.safeParse(
+      c.req.param("id")
+    );
+
+    if (!parsed.success) {
+      return c.json(
+        { error: "Match not found" },
+        404
+      );
+    }
+
+    const stub = getMatchStub(c.env);
+
+    return stub.fetch(
+      "https://match.internal/predictions/me",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          userId: c.get("user").id
+        })
+      }
+    );
+  }
+);
 
 
 

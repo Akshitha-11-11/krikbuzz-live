@@ -5,12 +5,12 @@ A real-time cricket fan engagement platform combining live ball-by-ball updates,
 
 Built as part of a five-day development challenge, with an emphasis on real-time reliability, secure authentication, scalable architecture and cost-efficient serverless deployment.
 
-![TypeScript](https://img.shields.io/badge/TypeScript-Backend-3178C6)
+![TypeScript](https://img.shields.io/badge/TypeScript-Full%20Stack-3178C6)
 ![Cloudflare](https://img.shields.io/badge/Cloudflare-Workers-F38020)
 ![SQLite](https://img.shields.io/badge/SQLite-Persistence-003B57)
 ![WebSocket](https://img.shields.io/badge/WebSocket-Real--Time-555555)
-![Tests](https://img.shields.io/badge/Tests-2056%20Passed-228B22)
-![Development](https://img.shields.io/badge/Development-Day%203-blue)
+![Tests](https://img.shields.io/badge/Tests-2076%20Passed-228B22)
+![Development](https://img.shields.io/badge/Development-Final%20Review-blue)
 
 ---
 
@@ -39,41 +39,48 @@ Built as part of a five-day development challenge, with an emphasis on real-time
 
 ## Development Status
 
-**Day 3 — December 25–26, 2026**
+**Final integrated application — December 2026**
 
-The authentication backend, cricket simulation engine, persistent match storage, real-time delivery infrastructure, AI services and fan engagement features are implemented and deployed.
+Krikbuzz Live is a deployed full-stack cricket fan engagement application developed during a five-day engineering challenge.
 
-The production demo automatically generates cricket deliveries at a target interval of 2.8 seconds and starts a new match after each completed match.
+The application integrates secure authentication, continuous cricket simulation, durable match persistence, live WebSockets, asynchronous AI commentary, predictions, leaderboards, moderated chat and grounded match question answering.
 
-The simulator operates independently of the developer's local machine.
+The responsive React frontend also includes offline PWA support, personal prediction history, audio commentary, voice-based questions, wicket notifications, Fan Pulse, Lite Mode and a catch-up summary.
 
-Frontend integration and additional features remain scheduled for Days 4 and 5.
+The production simulator targets one delivery every 2.8 seconds and automatically starts a new match after completion.
+
+The deployed application operates independently of the developer's local machine, subject to hosting availability and resource limits.
 
 ### Development Roadmap
 
 | Day | Development Focus | Status |
 |---|---|---|
-| Day 0 | Architecture and feasibility testing | Complete |
+| Day 0 | Architecture and feasibility | Complete |
 | Day 1 | Authentication and backend foundation | Complete |
 | Day 2 | Cricket simulation, persistence and WebSockets | Complete |
 | Day 3 | AI and fan engagement backend | Implemented and deployed |
-| Day 4 | Responsive frontend and integration | Pending |
-| Day 5 | Bonus features, final testing and submission | Pending |
+| Day 4 | Responsive frontend and additional features | Implemented and deployed |
+| Day 5 | Integrated testing and submission preparation | Final review |
 
-### Backend at a Glance
+### Application at a Glance
 
-| Metric | Result |
+| Metric | Verified Result |
 |---|---:|
-| Automated tests passed | **2,056** |
-| Automated test files | **64** |
-| Concurrent WebSocket clients tested | **50** |
-| Live messages delivered | **500/500** |
-| Maximum observed delivery latency | **346 ms** |
+| Automated tests passed | **2,076** |
+| Automated test files | **65** |
+| Automated test duration | **10.46 seconds** |
+| Production concurrent WebSocket clients | **50** |
+| Expected live messages | **500** |
+| Received live messages | **500** |
 | Delivery success rate | **100%** |
+| Final measured maximum latency | **838 ms** |
 | Sequence errors | **0** |
 | Duplicate messages | **0** |
-| Historical deliveries decoded during streaming | **39,842** |
-| Target simulation interval | **2.8 seconds** |
+| Historical deliveries decoded in earlier streaming test | **39,842** |
+| Prediction history integration checks | **8/8** |
+| Target delivery interval | **2.8 seconds** |
+
+Performance figures represent controlled benchmarks, not guaranteed production capacity.
 
 ---
 
@@ -81,7 +88,7 @@ Frontend integration and additional features remain scheduled for Days 4 and 5.
 
 | Resource | URL |
 |---|---|
-| Production backend | https://krikbuzz-live.aksh-dev.workers.dev |
+| Live application and API | https://krikbuzz-live.aksh-dev.workers.dev |
 | Health endpoint | https://krikbuzz-live.aksh-dev.workers.dev/api/health |
 | Live demo match | https://krikbuzz-live.aksh-dev.workers.dev/api/matches/demo |
 | Match listing | https://krikbuzz-live.aksh-dev.workers.dev/api/matches |
@@ -125,7 +132,7 @@ Continuous operation through January 31, 2027, is a deployment objective, subjec
 | State checkpoints | Efficient state reconstruction |
 | Streaming REST responses | Bounded historical replay processing |
 
-### Frontend — Planned
+### Frontend
 
 | Technology | Responsibility |
 |---|---|
@@ -161,7 +168,7 @@ Continuous operation through January 31, 2027, is a deployment objective, subjec
 | ws | WebSocket load testing | Implemented |
 | SQLite test adapter | Database verification | Implemented |
 | Wrangler | Local development and deployment | Implemented |
-| Playwright | Browser and end-to-end testing | Planned |
+| Playwright | Automated browser testing | Tooling available; full suite not verified |
 | GitHub Actions | Continuous integration | Planned |
 
 ---
@@ -240,24 +247,48 @@ Continuous operation through January 31, 2027, is a deployment objective, subjec
 
 ### Frontend and Additional Features
 
-| Feature | Status |
+| Feature | Implementation |
 |---|---|
-| Responsive frontend | Planned |
-| Accessible user interface | Planned |
-| Live scoreboard | Planned |
-| Interactive scorecards | Planned |
-| Prediction interface | Planned |
-| Leaderboard interface | Planned |
-| Chat interface | Planned |
-| AI question assistant interface | Planned |
-| Admin simulation interface | Planned |
-| Offline PWA support | Planned |
-| Voice-based questions | Planned |
-| Wicket notifications | Planned |
-| Fan Pulse | Planned |
-| While You Were Away | Planned |
-| Lite Mode | Planned |
-| Audio commentary | Planned |
+| Responsive frontend | React and Tailwind CSS |
+| Accessibility-oriented UI | Semantic controls, focus states and skip navigation |
+| Live scoreboard | Implemented |
+| Current player statistics | Implemented |
+| Full scorecard | Implemented |
+| Ball-by-ball commentary feed | Implemented |
+| Prediction interface | Implemented |
+| Personal prediction history | Implemented |
+| Leaderboard interface | Implemented |
+| Real-time chat interface | Implemented |
+| AI question assistant | Implemented |
+| Admin simulation interface | Implemented |
+| Offline PWA support | Implemented |
+| IndexedDB snapshot persistence | Implemented |
+| Voice-based questions | Implemented; browser-dependent |
+| Wicket notifications | Implemented; permission-dependent |
+| Fan Pulse | Implemented |
+| While You Were Away | Implemented |
+| Lite Mode | Implemented |
+| Audio commentary | Implemented; browser-dependent |
+| Theme preferences | Implemented |
+| Reconnection and catch-up | Implemented |
+
+### Fan Experience
+
+The frontend separates the Overview, Scorecard, Commentary, Predictions, Leaderboard, Fan Chat, AI Assistant and Settings views.
+
+The match store maintains a single authoritative client snapshot, merges delivery events by sequence and applies commentary updates without creating duplicate deliveries.
+
+Fan Pulse is a statistical excitement indicator calculated from recent match deliveries. It is not a measurement of audience sentiment.
+
+While You Were Away summarizes recorded match events since the previous visit.
+
+Audio commentary uses browser text-to-speech rather than an additional paid AI inference request.
+
+Lite Mode reduces the initial delivery-history window and pauses audio commentary.
+
+The PWA provides application-shell support and access to locally saved match information. Offline information is not represented as a current live score.
+
+Browser-dependent features require compatible browsers and appropriate user permissions.
 
 ---
 
@@ -366,6 +397,46 @@ flowchart TD
 For detailed architectural decisions, database models and the proposed 100,000-client scaling strategy, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
+
+### Integrated Frontend and Push Architecture
+
+~~~mermaid
+flowchart TD
+    Browser[React Web Application]
+    UI[Zustand Client State]
+    Local[(IndexedDB)]
+    SW[Service Worker]
+    Worker[Cloudflare Worker and Static Assets]
+    Match[MatchObject]
+    Users[UserObject]
+    AI[AIObject]
+    Push[PushObject]
+    Model[Workers AI]
+    Cron[Scheduled Watchdog]
+    Notify[Browser Push Service]
+
+    Browser --> UI
+    UI <--> Local
+    Browser <--> SW
+    Browser <-->|REST and WebSocket| Worker
+
+    Worker --> Match
+    Worker --> Users
+    Worker --> Push
+
+    Match <--> AI
+    AI --> Model
+
+    Cron --> Match
+    Cron --> AI
+    Cron --> Push
+
+    Push --> Match
+    Push --> Notify
+    Notify --> SW
+~~~
+
+The deployed application serves the frontend and APIs through the same Cloudflare Worker origin.
 
 ## Cricket Simulation
 
@@ -514,6 +585,31 @@ Local backend:
 ```text
 http://127.0.0.1:8788
 ```
+
+### Start the Complete Application Locally
+
+Install dependencies and configure the required local secrets before running the application.
+
+~~~bash
+npm ci
+npm run typecheck
+npm run build:client
+npx wrangler dev --env-file .dev.vars --port 8788 --test-scheduled
+~~~
+
+On Windows Git Bash, use npx.cmd in place of npx if necessary.
+
+Open http://127.0.0.1:8788 to access the built application.
+
+The Vite development server can also be used during frontend development while Wrangler runs the backend.
+
+~~~bash
+npx vite
+~~~
+
+Vite proxies API and WebSocket requests to the local backend.
+
+Push notifications additionally require VAPID configuration. Local development secrets and private VAPID keys must not be committed to Git.
 
 ### Health Check
 
@@ -922,6 +1018,37 @@ The background processor selects three factual highlights covering relevant batt
 Completed summaries are persisted and broadcast through WebSockets.
 
 Historical summaries are available for innings completed after the summary feature was activated.
+
+---
+
+### Personal Prediction History
+
+| Method | Endpoint | Authentication |
+|---|---|---|
+| GET | /api/matches/:id/predictions/me | JWT required |
+
+Returns the authenticated user's recent prediction history, including prediction bucket, settlement state, actual runs and awarded points.
+
+The user identity is derived from the authenticated token rather than a client-supplied user identifier.
+
+The frontend displays statistics based on the latest returned predictions.
+
+### Wicket Push Notifications
+
+| Method | Endpoint | Authentication |
+|---|---|---|
+| GET | /api/push/public-key | Public |
+| GET | /api/push/status | JWT required |
+| POST | /api/push/subscribe | JWT required |
+| DELETE | /api/push/subscribe | JWT required |
+
+The user must explicitly enable notifications and grant browser permission.
+
+The Push Durable Object manages subscriptions and bounded delivery processing. Notifications are associated with persisted wicket events.
+
+Notification delivery is best-effort and depends on browser support, permissions, network access and the external push service.
+
+Production VAPID configuration was verified through the public-key endpoint with HTTP 200.
 
 ---
 
@@ -1573,6 +1700,65 @@ The observed delay is not a guaranteed maximum latency.
 
 Production prediction verification and recent production commentary counts are not included as confirmed results because their final outputs have not yet been recorded.
 
+### Final Integrated Application Verification
+
+The final recorded automated regression run completed successfully.
+
+| Verification | Result |
+|---|---:|
+| Test files | 65/65 |
+| Automated tests | 2,076/2,076 |
+| Failures | 0 |
+| Duration | 10.46 seconds |
+| Prediction history integration | 8/8 |
+| Production health endpoint | HTTP 200 |
+| Production VAPID public-key endpoint | HTTP 200 |
+
+#### Final Production WebSocket Benchmark
+
+| Metric | Result |
+|---|---:|
+| Concurrent clients | 50 |
+| Live deliveries observed | 10 |
+| Expected messages | 500 |
+| Received messages | 500 |
+| Delivery success | 100% |
+| Maximum observed latency | 838 ms |
+| Within one second | Yes |
+| Sequence errors | 0 |
+| Duplicate messages | 0 |
+
+~~~text
+Message delivery verification
+
+Expected   [####################] 500
+Received   [####################] 500
+
+Delivery success: 100%
+~~~
+
+#### Performance History
+
+| Benchmark | Concurrent Clients | Messages | Maximum Latency |
+|---|---:|---:|---:|
+| Day 2 | 50 | 500/500 | 372 ms |
+| Day 3 | 50 | 500/500 | 346 ms |
+| Final integrated deployment | 50 | 500/500 | 838 ms |
+
+The benchmark results demonstrate ordered delivery during short controlled tests. Variation in latency is expected in a deployed serverless environment.
+
+#### Browser Verification
+
+The production screen recording demonstrates incognito access, live score progression, automatic match cycling, fan authentication, prediction submission, personal prediction history, AI-assisted text commentary, grounded answers, Fan Pulse and connection recovery.
+
+The developer also confirmed local audio playback and desktop wicket notification delivery.
+
+Frontend review identified duplicated components and a duplicate realtime hook invocation. The dashboard was subsequently corrected to render one sidebar, one scoreboard and one realtime hook. Navigation was adjusted to reduce unnecessary scrolling.
+
+Full automated browser coverage, comprehensive accessibility auditing, cross-browser voice behavior and actual production background notification delivery remain additional verification areas.
+
+The historical charts below retain earlier development measurements.
+
 ### Automated Test Growth
 
 ```mermaid
@@ -1832,76 +2018,89 @@ AI moderation can produce incorrect classifications and is not a complete substi
 
 ## Deployment
 
-Production deployment uses Cloudflare Workers.
+The full-stack application is hosted on Cloudflare Workers using static frontend assets, SQLite-backed Durable Objects, Workers AI and scheduled triggers.
 
-```bash
+### Build and Deploy
+
+~~~bash
+npm run typecheck
+npm test
+npm run build:client
 npx wrangler deploy
-```
+~~~
 
 Windows Git Bash:
 
-```bash
+~~~bash
 npx.cmd wrangler deploy
-```
+~~~
 
-Configure the production JWT secret using Wrangler secret management:
+Configure the production JWT secret separately:
 
-```bash
+~~~bash
 npx wrangler secret put JWT_SECRET
-```
+~~~
 
-The production deployment includes:
+Optional push notification configuration requires these Worker secrets:
 
-| Component | Status |
+- VAPID_SUBJECT
+- VAPID_PUBLIC_KEY
+- VAPID_PRIVATE_KEY
+
+Use the included push key generation script and Wrangler secret management. Do not publish actual secret values.
+
+| Component | Deployment Status |
 |---|---|
+| React frontend and static assets | Deployed |
 | Hono Worker | Deployed |
-| Match Durable Object | Deployed |
-| User Durable Object | Deployed |
-| AI Durable Object | Deployed |
+| MatchObject | Deployed |
+| UserObject | Deployed |
+| AIObject | Deployed |
+| PushObject | Deployed |
 | SQLite persistence | Deployed |
 | Workers AI binding | Deployed |
-| Automatic simulation alarms | Deployed |
+| Simulation alarms | Deployed |
 | Background AI processing | Deployed |
 | Minute-based cron watchdog | Deployed |
-| Frontend | Pending |
+| VAPID secret configuration | Configured |
 
-Day 3 introduced the AI Durable Object using an additive migration.
-
-Existing production match state and historical deliveries were preserved.
-
-The deployed backend continues operating when the local development server is stopped, subject to platform availability and resource limits.
+Durable Object migrations were additive, preserving existing match history and persistent state.
 
 ### Deployment Verification
 
-```bash
+~~~bash
 curl https://krikbuzz-live.aksh-dev.workers.dev/api/health
-```
+~~~
 
-```bash
+~~~bash
 curl https://krikbuzz-live.aksh-dev.workers.dev/api/matches/demo
-```
+~~~
 
-Production logs can be inspected using:
+~~~bash
+curl https://krikbuzz-live.aksh-dev.workers.dev/api/push/public-key
+~~~
 
-```bash
+Production monitoring:
+
+~~~bash
 npx wrangler tail krikbuzz-live
-```
+~~~
+
+The application is intended to remain accessible through January 31, 2027, subject to Cloudflare availability and free-tier resource limits.
 
 ---
 
 ## Test Accounts
 
-| Role | Access Method |
+| Role | Access |
 |---|---|
-| Fan | Register through the signup API |
+| Fan | Register and sign in through the frontend |
 | Administrator | Restricted provisioned account |
-| Evaluator | Access to be arranged before final submission |
+| Evaluator | Fan registration or separately provided administrator access |
 
-Production administrator access is restricted.
+The public application can be explored without signing in. Authentication is required for restricted fan interactions.
 
-Evaluator access will be arranged separately before final submission.
-
-Do not publish private production administrator credentials in repository documentation.
+Production administrator credentials must be shared privately through an authorized evaluation channel if required.
 
 ---
 
@@ -1909,55 +2108,55 @@ Do not publish private production administrator credentials in repository docume
 
 ### Application Limitations
 
-- The simulation supports one continuously cycling demo match.
-- Cricket rules are intentionally simplified.
-- Tied matches do not trigger a Super Over.
-- Frontend integration remains pending.
-- Accessibility verification remains pending.
-- PWA functionality and additional features remain pending.
+- One continuously cycling simulated T20 match.
+- Simplified cricket rules.
+- No Super Over for tied matches.
+- Offline mode displays saved information rather than live updates.
+- Voice recognition and speech synthesis depend on browser and operating-system support.
+- Background push delivery is best-effort and permission-dependent.
+- Fan Pulse measures match activity rather than audience sentiment.
+- While You Were Away depends on locally retained visit information.
 
 ### AI Limitations
 
-- AI commentary uses model selection among factual alternatives rather than unrestricted prose generation.
+- Commentary uses AI selection among factually valid alternatives rather than unrestricted prose generation.
 - Challenge acceptance of this interpretation of AI-generated commentary is not established.
-- Q&A supports a bounded set of match-related questions.
-- Factual grounding does not eliminate semantic candidate-selection errors.
-- Last-over analysis requires sufficient recent delivery history.
-- AI commentary and summaries are asynchronous.
-- AI quota exhaustion may trigger deterministic fallback.
+- Grounded Q&A supports a bounded set of match-related questions.
+- Grounding reduces factual errors but does not eliminate semantic selection errors.
+- Last-over analysis requires sufficient delivery history.
+- Commentary and summaries are asynchronous.
+- Quota exhaustion may trigger deterministic fallback.
 - Chat moderation fails closed when inference is unavailable.
 - Automatic cross-model failover is not implemented.
-- Historical summaries are not backfilled for innings completed before activation.
+- Historical innings summaries are not backfilled before activation.
 - Background inference is not guaranteed to execute exactly once.
 
 ### Security Limitations
 
-- JWT revocation is not implemented.
-- Password recovery is not implemented.
-- Authentication uses a centralized User Durable Object.
-- Fixed-window authentication limits allow boundary bursts.
-- PBKDF2 uses 100,000 iterations, below commonly recommended work factors.
+- JWT revocation and password recovery are not implemented.
+- Authentication is coordinated through a centralized User Durable Object.
+- Fixed-window authentication rate limits may permit boundary bursts.
+- PBKDF2 uses a work factor of 100,000 iterations, which warrants further production security review.
 
 ### Infrastructure Limitations
 
-- The replay budget is global rather than per client.
-- Large historical replays may exceed the remaining daily replay budget.
-- Streaming bounds server-side processing batches, but clients using `response.json()` still accumulate the full response.
+- Replay budgets are global rather than per client.
+- Large historical replay requests may exhaust their daily allocation.
+- Clients using response.json() accumulate a complete streamed response in memory.
 - Long-term storage growth requires monitoring.
-- The automatic delivery interval is a scheduling target rather than a strict uptime guarantee.
-- Full 24-hour production resource consumption remains unverified.
-- Production AI quota consumption remains unverified.
-- Continuous free-tier operation through the evaluation period remains unverified.
+- The delivery interval is a scheduling target, not an uptime guarantee.
+- Sustained 24-hour resource consumption has not been fully verified.
+- Free-tier operation throughout the evaluation period is an objective, not a guarantee.
 
 ### Testing and Scalability Limitations
 
-- Dedicated simultaneous prediction-submission stress testing remains outstanding.
-- Final production prediction verification evidence remains outstanding.
-- Recent production commentary verification evidence remains outstanding.
-- Browser end-to-end testing remains pending.
-- Mocked AI tests verify application behavior but do not establish real-model accuracy.
-- The proposed 100,000-client distributed architecture has not been deployed or load-tested.
-- The controlled 50-client benchmarks do not establish sustained production capacity.
+- Simultaneous prediction-submission stress testing remains outstanding.
+- Full automated browser and accessibility coverage remains outstanding.
+- Actual production background push delivery requires further confirmation.
+- Mocked AI tests do not establish real-model accuracy.
+- The 100,000-client architecture is a proposed scaling strategy, not a measured deployment.
+- Controlled 50-client tests do not establish sustained production capacity.
+- Redis-backed multi-instance fan-out is not implemented.
 
 ---
 

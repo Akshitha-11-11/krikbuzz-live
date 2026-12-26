@@ -324,6 +324,30 @@ voidUnplayedOvers(event: BallEvent): void {
     event.over
   );
 }
+   getPersonalHistory(
+    matchId: string,
+    userId: string
+  ): Prediction[] {
+    const records = this.sql
+      .exec<PredictionRecord>(
+        `
+        SELECT *
+        FROM predictions
+        WHERE match_id = ?
+          AND user_id = ?
+        ORDER BY cycle DESC,
+                 innings DESC,
+                 over_number DESC
+        LIMIT 50
+        `,
+        matchId,
+        userId
+      )
+      .toArray();
+
+    return records.map(toPrediction);
+  }
+
   getLeaderboard(
     matchId: string,
     limit = 50

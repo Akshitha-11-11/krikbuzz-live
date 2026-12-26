@@ -65,4 +65,13 @@ export const PREDICTION_SCHEMA = `
       user_id
     )
   );
+  CREATE INDEX IF NOT EXISTS
+  idx_predictions_personal_history
+ON predictions (
+  match_id,
+  user_id,
+  cycle DESC,
+  innings DESC,
+  over_number DESC
+);
 `;

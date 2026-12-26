@@ -1,14 +1,22 @@
-
 import { Hono } from "hono";
 
 import auth from "./routes/auth";
 import matches from "./routes/matches";
 import realtime from "./routes/realtime";
-import { DEMO_MATCH_ID } from "./services/cricket/constants";
+import push from "./routes/push";
+
+import {
+  DEMO_MATCH_ID
+} from "./services/cricket/constants";
+
+import {
+  getVapidKeys
+} from "./services/push/push.config";
 
 export { UserObject } from "./objects/UserObject";
 export { MatchObject } from "./objects/MatchObject";
 export { AIObject } from "./objects/AIObject";
+export { PushObject } from "./objects/PushObject";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -18,6 +26,7 @@ app.get("/api/health", (c) => {
 
 app.route("/api/auth", auth);
 app.route("/api/matches", matches);
+app.route("/api/push", push);
 app.route("/ws", realtime);
 
 app.notFound((c) => {
@@ -39,9 +48,6 @@ app.onError((error, c) => {
   );
 });
 
-
-
-
 export default {
   fetch: app.fetch,
 
@@ -51,7 +57,9 @@ export default {
     ctx: ExecutionContext
   ): Promise<void> {
 
-    // Match simulation watchdog
+
+    // 1. Match simulation watchdog
+
     try {
       const id =
         env.MATCH.idFromName(DEMO_MATCH_ID);
@@ -87,7 +95,8 @@ export default {
       }));
     }
 
-    // Independent AI commentary watchdog
+    // 2. Independent AI watchdog
+
     try {
       const aiManager = env.AI_MANAGER.get(
         env.AI_MANAGER.idFromName(
@@ -114,6 +123,45 @@ export default {
     } catch (error) {
       console.error(JSON.stringify({
         event: "ai_watchdog_error",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unknown error",
+      }));
+    }
+
+    // 3. Independent wicket notification processor
+
+    try {
+      if (getVapidKeys(env)) {
+        const manager = env.PUSH.get(
+          env.PUSH.idFromName(
+            "global-push-manager"
+          )
+        );
+
+        const response = await manager.fetch(
+          "https://push.internal/tick",
+          { method: "POST" }
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Push watchdog failed: ${response.status}`
+          );
+        }
+
+        const result = await response.json();
+
+        console.log(JSON.stringify({
+          event: "push_watchdog_check",
+          status: response.status,
+          result,
+        }));
+      }
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: "push_watchdog_error",
         message:
           error instanceof Error
             ? error.message

@@ -1,6 +1,6 @@
 # Krikbuzz Live — System Architecture
 
-**Development milestone:** Day 2 — December 24, 2026
+**Development milestone:** Final integrated application — December 2026
 
 ## 1. Architecture Overview
 
@@ -21,114 +21,165 @@ The architecture prioritizes:
 
 The current deployment supports one continuously cycling demo match. The proposed large-scale architecture extends this design to multiple matches and distributed connection gateways.
 
-## 2. Current Architecture — Day 3
+## 2. Current Production Architecture
 
-The following diagram represents the implemented backend.
+Krikbuzz Live uses a modular, event-driven architecture with a single-origin frontend and backend deployment.
 
-
-```mermaid
+~~~mermaid
 flowchart TD
-    Client[REST and WebSocket Clients]
-    Worker[Cloudflare Worker - Hono API]
-    Auth[Authentication and Authorization]
+    Browser[Fan or Admin Browser]
+    Frontend[React and Zustand]
+    Local[(IndexedDB)]
+    Worker[Cloudflare Worker and Static Assets]
+    Auth[Authentication Middleware]
     Match[MatchObject]
     Users[UserObject]
     AI[AIObject]
-    MatchDB[(Match SQLite)]
-    UserDB[(User SQLite)]
-    AIDB[(AI Budget SQLite)]
-    Model[Workers AI - Granite]
+    Push[PushObject]
+    MDB[(Match SQLite)]
+    UDB[(User SQLite)]
+    ADB[(AI Budget SQLite)]
+    PDB[(Push Storage)]
+    Model[Workers AI]
     Cron[Scheduled Watchdog]
+    Service[Browser Push Service]
+    SW[Service Worker]
 
-    Client --> Worker
+    Browser --> Frontend
+    Frontend <--> Local
+    Frontend <-->|REST and WebSocket| Worker
+
     Worker --> Auth
     Auth --> Users
     Worker --> Match
-    Users --> UserDB
-    Match --> MatchDB
-    Match --> AI
-    AI --> AIDB
+    Worker --> Push
+
+    Users --> UDB
+    Match --> MDB
+    Match <--> AI
+    AI --> ADB
     AI --> Model
-    AI -->|Commentary and summary jobs| Match
-    Match -->|WebSocket events| Client
+    Push --> PDB
+
     Cron --> Match
     Cron --> AI
-```
+    Cron --> Push
 
+    Push --> Match
+    Push --> Service
+    Service --> SW
+    SW --> Browser
+
+    Match -->|Live events| Frontend
+~~~
 
 ### Implemented Components
 
 | Component | Responsibility |
 |---|---|
-| Cloudflare Worker | Public API entry point and request routing |
-| Authentication middleware | JWT verification and role enforcement |
-| User Durable Object | User registration, login and authentication rate limits |
-| Match Durable Object | Authoritative match coordination |
-| Simulation engine | Generate valid probabilistic cricket deliveries |
-| Scoring engine | Apply cricket rules and calculate match state |
-| SQLite repositories | Persist users, deliveries, checkpoints and archives |
-| Durable Object alarms | Schedule automatic deliveries |
-| Cron watchdog | Recover missing simulation alarms |
-| WebSocket layer | Live delivery broadcasting and ordered replay |
-| Replay budget | Limit excessive historical read consumption |
-| Commentary repository | Store and retrieve batched commentary |
+| Cloudflare Worker | HTTP routing, static frontend and API entry point |
+| MatchObject | Authoritative match state, delivery history and WebSocket connections |
+| UserObject | Users, credentials and authentication controls |
+| AIObject | AI inference, background jobs and durable quota coordination |
+| PushObject | Notification subscriptions and bounded processing |
+| SQLite repositories | Persistent domain data |
+| Durable Object alarms | Automatic simulation and AI scheduling |
+| Cron watchdog | Alarm recovery and periodic notification processing |
+| React frontend | Fan and administrator interaction |
+| Zustand | Centralized client-side state |
+| IndexedDB | Cached snapshots and visit information |
+| Service worker | PWA functionality and push notification reception |
 
-The commentary repository is implemented, but production AI commentary generation is not yet active.
+The simulation is independent of connected clients and does not require browser polling to advance the match.
 
-## 3. Target Application Architecture
+## 3. Integrated Application Architecture
 
-The following diagram represents the planned final application, including features scheduled for Days 3 and 4.
+### Frontend Data Flow
 
-```mermaid
+~~~mermaid
+flowchart LR
+    REST[Initial REST Snapshot]
+    WS[WebSocket Events]
+    Recovery[REST Catch-up]
+    Reducer[Live Match Reducer]
+    Store[Zustand Store]
+    Browser[React Components]
+    IDB[(IndexedDB)]
+
+    REST --> Store
+    WS --> Reducer
+    Recovery --> Reducer
+    Reducer --> Store
+
+    Store --> Browser
+    Store --> IDB
+    IDB -->|Offline recovery| Store
+~~~
+
+A bounded recent-delivery history is retained in client memory.
+
+Delivery sequence numbers allow duplicates and gaps to be detected. Reconnection uses optimized WebSocket replay or paginated REST catch-up when necessary.
+
+The dashboard maintains one realtime connection effect and presents different feature views without creating independent match state.
+
+### Fan Engagement and AI Flow
+
+~~~mermaid
 flowchart TD
-    Fan[Fan Browser]
-    Admin[Admin Browser]
-    UI[React Frontend]
-    Cache[IndexedDB and Service Worker]
-    API[Cloudflare Worker]
-    Users[User Durable Object]
-    Match[Match Durable Object]
-    UserDB[(User SQLite)]
-    MatchDB[(Match SQLite)]
-    Engine[Cricket Engine]
-    Prediction[Prediction Settlement]
-    Chat[Chat Processing]
-    Leaderboard[Leaderboard]
-    AI[Workers AI]
-    WS[Real-Time WebSockets]
+    Ball[Persisted Delivery]
+    Score[Authoritative Score]
+    Socket[Live Broadcast]
+    Predict[Prediction Settlement]
+    AIJobs[Background AI Jobs]
+    Commentary[Validated Commentary]
+    Summary[Innings Summary]
+    Notify[Wicket Notification]
 
-    Fan --> UI
-    Admin --> UI
-    UI <-->|REST and WebSocket| API
-    UI <--> Cache
-    API --> Users
-    Users --> UserDB
-    API --> Match
-    Match --> MatchDB
-    Match --> Engine
-    Match --> WS
-    Match -.-> Prediction
-    Match -.-> Chat
-    Prediction -.-> Leaderboard
-    Match -.-> AI
-    Chat -.-> AI
-    WS --> UI
-```
+    Ball --> Score
+    Score --> Socket
+    Ball --> Predict
+    Predict --> Socket
 
-Dashed connections represent planned functionality.
+    Ball --> AIJobs
+    AIJobs --> Commentary
+    AIJobs --> Summary
 
-The frontend will provide live scores, commentary, predictions, chat, leaderboards and accessible match information.
+    Commentary --> Socket
+    Summary --> Socket
 
-AI inference must remain outside the critical delivery-processing path.
+    Ball --> Notify
+~~~
+
+The scoring engine remains authoritative. AI does not decide match outcomes.
+
+Commentary and innings summaries are generated asynchronously from persisted facts, with validation and deterministic fallback.
+
+### Push Notification Architecture
+
+Subscriptions are explicitly enabled by authenticated users.
+
+The scheduled handler coordinates bounded processing of recent persisted wicket events. The Push Durable Object manages subscription state and delivery attempts.
+
+VAPID credentials are held in Worker secret storage. Private keys are not exposed through the public-key endpoint.
+
+### PWA and Browser Integration
+
+The client supports application installation where the browser permits it, locally persisted match information and explicit offline status feedback.
+
+Speech synthesis and voice recognition use browser capabilities. Audio does not require additional Workers AI inference.
+
+Lite Mode reduces optional client activity. Fan Pulse and catch-up summaries use match data rather than additional model inference.
+
+The proposed architecture for 100,000 concurrent users remains separately documented as a future scaling strategy.
 
 ## 4. Technology Decisions
 
 | Layer | Technology | Reason | Status |
 |---|---|---|---|
-| Frontend | React and TypeScript | Typed component-based UI | Planned |
-| Build tooling | Vite | Lightweight development workflow | Planned |
-| Styling | Tailwind CSS | Responsive interface development | Planned |
-| Client state | Zustand | Lightweight state management | Planned |
+| Frontend | React and TypeScript | Typed component-based UI | Implemented |
+| Build tooling | Vite | Lightweight development workflow | Implemented |
+| Styling | Tailwind CSS | Responsive interface development | Implemented |
+| Client state | Zustand | Lightweight state management | Implemented |
 | Backend | Hono | Lightweight HTTP routing | Implemented |
 | Runtime | Cloudflare Workers | Managed serverless execution | Implemented |
 | Stateful services | Durable Objects | Coordinated persistent state | Implemented |
@@ -138,7 +189,7 @@ AI inference must remain outside the critical delivery-processing path.
 | Recovery | Cron triggers | Missing-alarm recovery | Implemented |
 | Validation | Zod | Runtime input validation | Implemented |
 | Authentication | JWT and Web Crypto | Signed token verification | Implemented |
-| AI | Workers AI | Integrated inference | Evaluated |
+| AI | Workers AI | Integrated inference | Implemented |
 | Automated testing | Vitest | Business logic and storage verification | Implemented |
 | Integration testing | Node.js and ws | HTTP and WebSocket verification | Implemented |
 | Browser testing | Playwright | End-to-end verification | Planned |
@@ -1690,23 +1741,23 @@ is made.
 
 ## 20. Current Limitations
 
-- Only one continuously cycling demo match is exposed.
-- Cricket rules intentionally model a controlled subset of professional cricket.
-- Tied matches do not trigger a Super Over.
-- Predictions, chat, leaderboard and frontend remain under development.
-- Production AI commentary generation is not yet implemented.
-- Password recovery and JWT revocation are not implemented.
-- PBKDF2 work factor remains below commonly recommended levels.
-- Account-level throttling may permit targeted temporary lockouts.
-- Distributed account throttling has not been independently verified through production HTTP tests.
-- Full historical replay can exceed the daily replay budget.
-- Replay quota protection does not guarantee protection against every abuse pattern.
-- A single Match Object currently performs direct WebSocket broadcasting.
-- Distributed fan-out and durable outbox publication are proposed, not implemented.
+- One continuously cycling simulated match.
+- Simplified professional cricket rules.
+- No Super Over.
+- Single authoritative Match Durable Object for the demo.
+- Direct WebSocket broadcasting rather than distributed gateway fan-out.
+- Distributed durable outbox publication remains proposed.
 - Long-term archival storage is not implemented.
-- Full 24-hour resource consumption remains unverified.
-- Continuous operation through the evaluation period is not guaranteed.
-- Performance at 100,000 concurrent users has not been measured.
+- Global replay-budget limitations remain.
+- Long-duration resource consumption is not fully verified.
+- Continuous free-tier operation cannot be guaranteed.
+- Password recovery and JWT revocation are not implemented.
+- PBKDF2 work factor warrants further production security review.
+- AI candidate selection may introduce semantic errors.
+- AI commentary is asynchronous and quota-dependent.
+- Browser speech and push features depend on platform permissions.
+- Complete automated browser and accessibility testing remains outstanding.
+- The 100,000-client distributed architecture has not been deployed or tested.
 
 ## 21. Development Verification
 
@@ -1753,29 +1804,73 @@ Completed:
 - Initial production resource monitoring.
 - Durable Object error classification.
 
+### Day 3 — AI and Fan Engagement
+
+Completed:
+
+- Fact-grounded commentary selection.
+- Deterministic fallback commentary.
+- Historical commentary recovery strategy.
+- Centralized AI budget reservation and reconciliation.
+- Prediction scoring and settlement.
+- Persistent leaderboards.
+- Moderated real-time chat.
+- Grounded match Q&A.
+- Innings highlights and summaries.
+- 2,056 automated tests across 64 files.
+- Production replay and WebSocket verification.
+
+### Days 4 and 5 — Integrated Application
+
+Completed:
+
+- React frontend and responsive layouts.
+- Authenticated fan interactions.
+- Live client-side match state and replay recovery.
+- Personal prediction history.
+- Offline snapshot persistence and PWA support.
+- Fan Pulse and catch-up summary.
+- Lite Mode and optional audio commentary.
+- Voice question interface.
+- Push notification architecture and local delivery verification.
+- Production frontend deployment.
+- Production VAPID public-key verification.
+- Dashboard duplication and navigation corrections.
+
+### Final Verification Evidence
+
+| Verification | Result |
+|---|---:|
+| Automated tests | 2,076 passed |
+| Test files | 65 |
+| Regression failures | 0 |
+| Test duration | 10.46 seconds |
+| Concurrent production WebSocket clients | 50 |
+| Live messages | 500/500 |
+| Maximum observed latency | 838 ms |
+| Sequence errors | 0 |
+| Duplicate messages | 0 |
+| Personal prediction history integration | 8/8 |
+
+The production load result is a controlled benchmark, not a sustained capacity guarantee.
+
 ### Remaining Verification
 
-- Prediction locking and settlement.
-- Leaderboard correctness.
-- Chat rate limiting and moderation.
-- AI commentary factual accuracy.
-- AI backlog recovery.
-- Grounded cricket question answering.
-- Innings summaries.
-- Browser and accessibility testing.
-- Offline and PWA behavior.
-- Final integrated application load testing.
-- Long-duration resource consumption.
-- Final deployment and evaluator access.
+- Long-duration resource monitoring.
+- Dedicated simultaneous prediction-submission stress testing.
+- Comprehensive cross-browser and accessibility testing.
+- Automated browser regression coverage.
+- Production background push delivery confirmation.
+- Larger distributed load testing.
 
 ## 22. Architectural Conclusion
 
-The Day 2 implementation establishes a working event-driven backend with authoritative cricket state, durable delivery history, automatic match progression and ordered real-time communication.
+The final integrated Krikbuzz Live application establishes a working full-stack, event-driven cricket experience with authoritative persistent state, automatic match progression, ordered WebSocket delivery, secure fan interactions and bounded AI processing.
 
-The architecture has demonstrated reliable delivery to 50 concurrent production WebSocket clients during a controlled benchmark.
+The architecture has demonstrated successful delivery to 50 concurrent production WebSocket clients during controlled benchmarks.
 
-The proposed 100,000-user architecture extends the same authoritative event model through distributed gateways, hierarchical fan-out, durable publication, partitioned services and shared replay infrastructure.
+The proposed 100,000-user architecture extends the authoritative event model through distributed gateways, hierarchical fan-out, durable publication and partitioned services.
 
-The current challenge deployment remains intentionally lightweight while providing a documented path toward larger-scale production operation.
+The current implementation deliberately prioritizes correctness, resource efficiency and manageable operational complexity over premature infrastructure expansion.
 
-Future scalability claims must be supported by staged load testing and measured resource consumption.
+Future capacity and cost claims must be supported by staged load testing and measured resource consumption.

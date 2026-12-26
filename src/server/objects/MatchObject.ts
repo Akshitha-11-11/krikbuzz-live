@@ -15,6 +15,15 @@ import {
 } from "../services/ai/ask/ask-context";
 
 import {
+  PUSH_CONFIG,
+  type PushWicket
+} from "../services/push/push.config";
+
+import {
+  HYDERABAD_HAWKS,
+  MUMBAI_TITANS
+} from "../services/cricket/teams";
+import {
   AskService,
 } from "../services/ai/ask/ask.service";
 import {
@@ -374,6 +383,72 @@ this.commentaryRecovery =
       );
     }
   }
+  private getPushWindow(
+  latestOnly: boolean
+): Response {
+  const latest =
+    this.repository.getLatestSequence();
+
+  if (latestOnly) {
+    return Response.json({
+      latest,
+      wickets: []
+    });
+  }
+
+  const now = Date.now();
+
+  const records = this.ctx.storage.sql
+    .exec<{ seq: number }>(
+      `SELECT seq
+       FROM ball_events
+       WHERE seq > ?
+         AND is_wicket = 1
+         AND timestamp >= ?
+         AND timestamp <= ?
+       ORDER BY seq ASC`,
+      Math.max(
+        0,
+        latest - PUSH_CONFIG.recentDeliveryLimit
+      ),
+      now - PUSH_CONFIG.maxWicketAgeMs,
+      now
+    ).toArray();
+
+  const players = [
+    ...HYDERABAD_HAWKS.players,
+    ...MUMBAI_TITANS.players
+  ];
+
+  const wickets: PushWicket[] = [];
+
+  for (const record of records) {
+    const event =
+      this.repository.getBall(record.seq);
+
+    if (!event?.outcome.wicket) continue;
+
+    const player = players.find(
+      item =>
+        item.id ===
+        event.outcome.wicket?.playerId
+    );
+
+    wickets.push({
+      seq: event.seq,
+      cycle: event.cycle,
+      innings: event.innings,
+      player: player?.name ?? "A batter",
+      score:
+        `${event.score.runs}/${event.score.wickets}`
+    });
+  }
+
+  return Response.json({
+    latest,
+    wickets
+  });
+}
 
 private simulateNextDelivery(): {
   event: StoredBallEvent;
@@ -891,6 +966,41 @@ webSocketError(
     // Connection already closed.
   }
 }
+private async getPersonalPredictions(
+  request: Request
+): Promise<Response> {
+  const body: unknown =
+    await request.json().catch(() => null);
+
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("userId" in body) ||
+    typeof body.userId !== "string" ||
+    !body.userId
+  ) {
+    return Response.json(
+      { error: "Invalid user" },
+      { status: 400 }
+    );
+  }
+
+  const predictions =
+    this.predictionRepository
+      .getPersonalHistory(
+        DEMO_MATCH_ID,
+        body.userId
+      );
+
+  return Response.json(
+    predictions,
+    {
+      headers: {
+        "Cache-Control": "no-store"
+      }
+    }
+  );
+}
 
 private async submitPrediction(
   request: Request
@@ -1373,9 +1483,22 @@ private getSummaries(url: URL): Response {
 
 
   async fetch(
-    request: Request
-  ): Promise<Response> {
-    const url = new URL(request.url);
+  request: Request
+): Promise<Response> {
+  const url = new URL(request.url);
+
+  // Internal wicket notification route
+  if (
+    request.method === "GET" &&
+    url.pathname === "/push/window"
+  ) {
+    return this.getPushWindow(
+      url.searchParams.get("latest") === "1"
+    );
+  }
+
+  // Keep all existing route conditions below.
+
 
     if (
   request.method === "GET" &&
@@ -1558,7 +1681,12 @@ if (
 ) {
   return this.submitPrediction(request);
 }
-
+if (
+  request.method === "POST" &&
+  url.pathname === "/predictions/me"
+) {
+  return this.getPersonalPredictions(request);
+}
 if (
   request.method === "GET" &&
   url.pathname === "/leaderboard"

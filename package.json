@@ -4,10 +4,17 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "test:watch": "vitest",
-    "dev": "wrangler dev"
+    "test": "vitest run --root . tests",
+    "typecheck": "npm run typecheck:server && npm run typecheck:client",
+    "test:watch": "vitest --root . tests",
+    "dev": "wrangler dev",
+    "dev:client": "vite",
+    "dev:server": "wrangler dev --port 8788",
+    "build:client": "vite build",
+    "typecheck:client": "tsc -p tsconfig.client.json --noEmit",
+    "typecheck:server": "tsc -p tsconfig.json --noEmit",
+    "build": "npm run typecheck && npm run build:client",
+    "test:e2e": "playwright test"
   },
   "repository": {
     "type": "git",
@@ -23,12 +30,29 @@
   "homepage": "https://github.com/Akshitha-11-11/krikbuzz-live#readme",
   "private": true,
   "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
     "hono": "^5.0.5",
-    "zod": "^4.6.7"
+    "idb": "8.0.4",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7",
+    "zustand": "5.1.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
     "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "jsdom": "31.3.0",
+    "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
+    "vite": "8.4.6",
     "vitest": "5.1.2",
     "wrangler": "4.176.2",
     "ws": "^8.23.4"
